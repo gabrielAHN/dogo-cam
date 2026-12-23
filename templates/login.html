@@ -169,7 +169,10 @@
             font-weight: 600;
         }
 
+        /* The whole row is one target: the label stretches over the checkbox's
+           column too, and the checkbox sits above it so it still toggles itself. */
         .remember-me {
+            position: relative;
             display: flex;
             align-items: center;
             min-height: 44px;
@@ -177,14 +180,24 @@
         }
 
         .remember-me input[type="checkbox"] {
+            position: relative;
+            z-index: 1;
+            flex: none;
             width: 20px;
             height: 20px;
-            margin-right: 12px;
+            margin: 0 12px 0 0;
             accent-color: var(--accent-fill);
             cursor: pointer;
         }
 
         .remember-me label {
+            flex: 1;
+            align-self: stretch;
+            display: flex;
+            align-items: center;
+            min-height: 44px;
+            margin-left: -32px;
+            padding-left: 32px;
             color: var(--muted);
             font-size: 15px;
             cursor: pointer;

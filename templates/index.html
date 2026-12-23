@@ -47,17 +47,10 @@
             --dot-idle: rgba(255, 255, 255, 0.75);
             --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
             --vh: 100vh;
-            /* Page padding around the card, and the header bar's height. */
-            --gutter: 8px;
-            --pad-y: 8px;
+            /* Height of the header bar above a stacked picture. */
             --bar: 56px;
-            --pad: max(var(--gutter), env(safe-area-inset-left), env(safe-area-inset-right));
-            /* Room the buttons take at the right of the header bar (wide screens). */
-            --actions-w: 300px;
-            /* One column for the title, the picture card and its buttons. Stacked
-               (phones in portrait): as wide as 1120px, and short enough to fit
-               the window at 4:3. */
-            --col: min(100% - 2 * var(--pad), 1120px, max(240px, (var(--vh) - 160px) * 4 / 3));
+            /* Room the four buttons take (icon-only form; text form: see below). */
+            --actions-w: 304px;
         }
 
         @supports (height: 100dvh) {
@@ -86,30 +79,6 @@
             }
         }
 
-        @media (min-width: 641px) {
-            :root {
-                --gutter: 16px;
-                --pad-y: 16px;
-            }
-        }
-
-        /* Wide screens and landscape phones: the buttons move into the header bar
-           and the card takes all the height that is left (4:3, as the stream). */
-        @media (min-width: 768px), (orientation: landscape) and (max-height: 500px) {
-            :root {
-                --card-h: calc(var(--vh) - var(--bar) - 2 * var(--pad-y) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-                --col: min(100% - 2 * var(--pad), max(240px, var(--card-h) * 4 / 3));
-            }
-        }
-
-        @media (orientation: landscape) and (max-height: 500px) {
-            :root {
-                --gutter: 8px;
-                --pad-y: 8px;
-                --bar: 48px;
-            }
-        }
-
         *:focus-visible {
             outline: 2px solid var(--accent);
             outline-offset: 2px;
@@ -128,6 +97,9 @@
             -webkit-text-size-adjust: 100%;
         }
 
+        /* Layout 1, stacked (a window not wider than it is tall): header bar with the
+           title, the picture edge to edge at 4:3, the buttons under it. Layout 2,
+           overlay (wider than tall), is the last block of this stylesheet. */
         #page {
             position: relative;
             box-sizing: border-box;
@@ -135,7 +107,10 @@
             min-height: 100dvh;
             display: flex;
             flex-direction: column;
-            align-items: center;
+        }
+
+        .title-hidden #page {
+            padding-top: env(safe-area-inset-top);
         }
 
         /* Header bar */
@@ -147,18 +122,16 @@
             padding-top: env(safe-area-inset-top);
         }
 
-        /* Without the title a portrait phone has no header at all; wide screens
-           keep it for the buttons (see the wide-screen block below). */
+        /* Without the title there is no header bar at all. */
         .title-hidden #app-bar {
             display: none;
         }
 
         #stream-title {
             box-sizing: border-box;
-            width: var(--col);
-            max-width: calc(100vw - 2 * max(var(--gutter), env(safe-area-inset-left), env(safe-area-inset-right)));
             height: calc(var(--bar) - 1px);
-            margin: 0 auto;
+            margin: 0;
+            padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
             color: var(--ink);
             font-size: 28px;
             font-weight: 700;
@@ -169,27 +142,26 @@
             text-overflow: ellipsis;
         }
 
-        /* The picture card */
+        /* The picture: as wide as the window, 4:3, no padding, radius or shadow. */
         #video-container {
             position: relative;
-            width: var(--col);
+            width: 100%;
             aspect-ratio: 4 / 3;
-            margin: var(--pad-y) auto 0;
+            margin: 0;
             display: flex;
             align-items: center;
             justify-content: center;
             box-sizing: border-box;
             background-color: var(--surface);
-            border-radius: 22px;
-            box-shadow: var(--shadow-card);
             overflow: hidden;
             touch-action: none;
             user-select: none;
         }
 
+        /* Without a camera the box may grow so the message is never cut off. */
         #video-container.no-camera {
             aspect-ratio: auto;
-            min-height: 220px;
+            min-height: 75vw;
             padding: 56px 12px 52px;
         }
 
@@ -280,10 +252,13 @@
             font-size: 15px;
         }
 
-        .camera-unavailable h2 {
-            margin: 0 0 4px 0;
-            font-size: 32px;
-            line-height: 1.2;
+        .camera-icon {
+            width: 32px;
+            height: 32px;
+            margin: 0 auto 4px;
+            background-color: var(--off);
+            -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z'/%3E%3Ccircle cx='12' cy='13' r='4'/%3E%3C/svg%3E") center / contain no-repeat;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z'/%3E%3Ccircle cx='12' cy='13' r='4'/%3E%3C/svg%3E") center / contain no-repeat;
         }
 
         .camera-unavailable p {
@@ -302,11 +277,12 @@
             font-size: 14px;
         }
 
-        /* Buttons under the card */
+        /* Buttons under the picture */
         #top-actions {
-            width: var(--col);
-            margin: var(--pad-y) auto 0;
-            padding-bottom: max(var(--pad-y), env(safe-area-inset-bottom));
+            box-sizing: border-box;
+            width: 100%;
+            margin: 0;
+            padding: 8px max(16px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
             display: flex;
             align-items: center;
             flex-wrap: wrap;
@@ -361,51 +337,6 @@
 
         a.top-action[data-icon="logout"] {
             --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'/%3E%3Cpath d='M16 17l5-5-5-5'/%3E%3Cpath d='M21 12H9'/%3E%3C/svg%3E");
-        }
-
-        /* Wide screens and landscape phones: the one set of buttons sits at the
-           right of the header bar, in line with the title. It stays last in the
-           DOM, so the keyboard order does not change. */
-        @media (min-width: 768px), (orientation: landscape) and (max-height: 500px) {
-            #app-bar {
-                height: calc(var(--bar) + env(safe-area-inset-top));
-            }
-
-            .title-hidden #app-bar {
-                display: block;
-            }
-
-            .title-hidden #stream-title {
-                display: none;
-            }
-
-            #stream-title {
-                padding-right: var(--actions-w);
-            }
-
-            #page {
-                padding-bottom: calc(var(--pad-y) + env(safe-area-inset-bottom));
-            }
-
-            #top-actions {
-                position: absolute;
-                top: env(safe-area-inset-top);
-                right: calc((100% - var(--col)) / 2);
-                width: auto;
-                height: calc(var(--bar) - 1px);
-                margin: 0;
-                padding: 0;
-                flex-wrap: nowrap;
-            }
-
-            .top-action {
-                background-color: var(--surface-2);
-                border-color: transparent;
-            }
-
-            .top-action:hover {
-                background-color: var(--bubble);
-            }
         }
 
         /* Settings dialog */
@@ -895,11 +826,13 @@
             }
         }
 
-        /* Phones: portrait by width; landscape by height, but only with a
-           touch (coarse) pointer so short desktop windows stay desktop. */
-        @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
+        /* Compact pieces: the short status and temperature text and four 44px
+           icon buttons. Portrait phones by width; a landscape phone (touch) by
+           height; and any window under 480px tall, where the picture is too
+           narrow for the text forms. */
+        @media (max-width: 640px), (max-height: 479px), (max-height: 500px) and (pointer: coarse) {
             :root {
-                --actions-w: 212px;
+                --actions-w: 200px;
             }
 
             #stream-title {
@@ -972,7 +905,11 @@
                 padding: 4px 12px;
                 font-size: 13px;
             }
+        }
 
+        /* Phones: the settings dialog packs tighter. Portrait by width;
+           landscape by height with a touch (coarse) pointer only. */
+        @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
             #servo-controls {
                 padding: 12px 16px 16px;
                 gap: 8px;
@@ -1047,6 +984,112 @@
                 margin-top: 0 !important;
             }
         }
+
+        /* Layout 2, overlay (a window wider than it is tall): the picture is the
+           largest 4:3 box in the window, centred, with no bar and no padding. The
+           title, status, buttons and temperature sit inside its corners as small
+           dark translucent pieces. The containers span nothing, so a drag on the
+           free picture area still reaches the picture. */
+        @media not all and (max-aspect-ratio: 1/1) {
+            :root {
+                --pw: min(100vw, calc(var(--vh) * 4 / 3));
+                --px: calc((100vw - var(--pw)) / 2);
+                --py: calc((var(--vh) - var(--pw) * 3 / 4) / 2);
+                --edge-t: max(12px, env(safe-area-inset-top));
+                --edge-r: max(12px, env(safe-area-inset-right));
+                --edge-b: max(12px, env(safe-area-inset-bottom));
+                --edge-l: max(12px, env(safe-area-inset-left));
+                --status-top: calc(var(--edge-t) + 40px);
+            }
+
+            .title-hidden {
+                --status-top: var(--edge-t);
+            }
+
+            #page {
+                display: grid;
+                place-items: center;
+                height: var(--vh);
+                min-height: 0;
+                overflow: hidden;
+            }
+
+            .title-hidden #page {
+                padding-top: 0;
+            }
+
+            #video-container {
+                grid-area: 1 / 1;
+                width: var(--pw);
+            }
+
+            #video-container.no-camera {
+                aspect-ratio: 4 / 3;
+                min-height: 0;
+                padding: calc(var(--status-top) + 40px) 12px calc(var(--edge-b) + 36px);
+            }
+
+            #app-bar {
+                position: absolute;
+                z-index: 12;
+                top: calc(var(--py) + var(--edge-t));
+                left: calc(var(--px) + var(--edge-l));
+                width: auto;
+                padding: 0;
+                background: none;
+                border: 0;
+                pointer-events: none;
+            }
+
+            #stream-title {
+                max-width: calc(var(--pw) - var(--edge-l) - var(--edge-r) - var(--actions-w) - 8px);
+                height: 32px;
+                padding: 0 14px;
+                background-color: var(--scrim);
+                color: #fff;
+                border-radius: 999px;
+                font-size: 16px;
+                line-height: 32px;
+            }
+
+            #stream-status {
+                top: var(--status-top);
+                left: var(--edge-l);
+            }
+
+            /* Not in fullscreen: the picture is the window there and keeps its own spacing. */
+            body:not(.is-fullscreen) #temp {
+                bottom: var(--edge-b);
+            }
+
+            #top-actions {
+                position: absolute;
+                z-index: 12;
+                top: calc(var(--py) + var(--edge-t));
+                right: calc(var(--px) + var(--edge-r));
+                width: auto;
+                padding: 0;
+                pointer-events: none;
+            }
+
+            #top-actions > * {
+                pointer-events: auto;
+            }
+
+            .top-action {
+                background-color: var(--scrim);
+                color: #fff;
+                border-color: transparent;
+            }
+
+            .top-action:hover {
+                background-color: var(--scrim-hover);
+            }
+
+            .top-action:focus-visible {
+                outline-color: #fff;
+            }
+        }
     </style>
 </head>
 
@@ -1064,7 +1107,7 @@
             <img id="video-feed" data-src="{{ url_for('video_feed') }}" alt="Live Dog Cam">
             {% else %}
             <div class="camera-unavailable">
-                <h2>📷</h2>
+                <div class="camera-icon" aria-hidden="true"></div>
                 <p><strong>Camera Not Available</strong></p>
                 <p>Please check camera connection</p>
                 <p class="unavailable-note">Temperature sensor still available below</p>

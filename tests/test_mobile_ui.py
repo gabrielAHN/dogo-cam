@@ -7,11 +7,13 @@ Playwright's build) and WebKit when they can launch, e.g.:
     uv run --no-project --with flask --with python-dotenv --with playwright \
         python -m unittest tests.test_mobile_ui -v
 
-Phone rule set: the title on one line in the header bar, the picture in a
-rounded card with a compact status pill and the temperature over it, one row of
-44px icon-only buttons (Home, Logout, settings, fullscreen) under the card (in
-the header bar on a landscape phone), and a settings sheet that fits a 393x852
-phone without scrolling. Desktop keeps its text buttons.
+Phone rule set: a window not wider than tall is "stacked": the title on one line
+in a header bar, the picture edge to edge with a compact status pill and the
+temperature over it, one row of 44px icon-only buttons (Home, Logout, settings,
+fullscreen) under the picture. A wider window is "overlay": the picture is the
+largest 4:3 box in the window and the title, status, buttons and temperature sit
+inside its corners. The settings sheet fits a 393x852 phone without scrolling.
+A big desktop window keeps its text buttons.
 """
 
 import contextlib
@@ -113,6 +115,9 @@ class MobileTemplateTest(unittest.TestCase):
         for selector in ("#stream-title", "#temp", "#servo-controls-modal"):
             rule = re.search(re.escape(selector) + r"\s*\{[^}]*safe-area-inset-(?:left|right)[^}]*\}", html)
             self.assertIsNotNone(rule, f"{selector} ignores the horizontal safe area")
+        # The corner pieces of the overlay layout keep clear of every notch.
+        for side in ("top", "right", "bottom", "left"):
+            self.assertIn(f"--edge-{side[0]}: max(12px, env(safe-area-inset-{side}));", html)
 
 
 # --------------------------------------------------------------------------
@@ -168,19 +173,15 @@ MEASURE = r"""
       right: b.right, bottom: b.bottom, mid: b.top + b.height / 2}; };
   const named = (n) => (n.getAttribute('aria-label') || n.textContent).trim();
   const actions = [...document.querySelectorAll('#top-actions > a, #top-actions > button')].filter(shown);
+  const panel = document.querySelector('.camera-unavailable');
   const overlay = [document.querySelector('h1'), document.getElementById('stream-status'),
-                   ...actions, document.getElementById('temp')].filter(shown);
-  // The title keeps room for the buttons at its right (padding), so only its
-  // text area counts when looking for overlap.
-  const area = (n) => { const b = r(n);
-      return n.tagName === 'H1' ? {left: b.left, top: b.top, bottom: b.bottom,
-                                    right: b.right - parseFloat(getComputedStyle(n).paddingRight)} : b; };
+                   ...actions, document.getElementById('temp'), panel].filter(shown);
   const overlaps = [];
   for (let i = 0; i < overlay.length; i++) for (let j = i + 1; j < overlay.length; j++) {
-    const a = area(overlay[i]), b = area(overlay[j]);
+    const a = r(overlay[i]), b = r(overlay[j]);
     const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
     const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-    if (ox > 0.5 && oy > 0.5) overlaps.push(named(overlay[i]) + ' X ' + named(overlay[j]));
+    if (ox > 0.5 && oy > 0.5) overlaps.push(named(overlay[i]).slice(0, 24) + ' X ' + named(overlay[j]).slice(0, 24));
   }
   const h1 = document.querySelector('h1');
   const card = document.getElementById('video-container');
@@ -195,10 +196,14 @@ MEASURE = r"""
     bar: shown(document.getElementById('app-bar')) ? box(document.getElementById('app-bar')) : null,
     card: {...box(card), radius: getComputedStyle(card).borderTopLeftRadius,
            overflow: getComputedStyle(card).overflow},
+    h1Overflow: h1 ? h1.scrollWidth - h1.clientWidth : 0,
     status: {...box(status), text: visibleText(status)},
     h1: shown(h1) ? {...box(h1), lines: lines(h1)} : null,
     temp: {...box(temp), text: visibleText(temp), lines: lines(tempText)},
+    panel: shown(panel) ? box(panel) : null,
+    clipped: card.scrollHeight - card.clientHeight,
     overlaps,
+    scroll: [document.documentElement.scrollWidth, document.documentElement.scrollHeight],
     pageFits: document.documentElement.scrollWidth <= innerWidth,
   };
 }
@@ -319,18 +324,25 @@ class MobileLayoutBrowserTest(unittest.TestCase):
                         self.assertEqual(sizes, {(44, 44)}, f"top buttons differ in size: {m['actions']}")
                         mids = [a["mid"] for a in m["actions"]]
                         self.assertLess(max(mids) - min(mids), 6, f"buttons are not one row: {m}")
-                        # The buttons sit under the picture card on a portrait
-                        # phone and in the header bar on a landscape one; the
-                        # status pill and the temperature sit on the card.
+                        # The buttons sit under the picture on a portrait phone
+                        # and inside its top right corner on a landscape one;
+                        # the status pill and the temperature sit on the picture.
                         card = m["card"]
                         for action in m["actions"]:
                             if width > height:
-                                self.assertTrue(m["bar"] and m["bar"]["y"] <= action["y"]
-                                                and action["bottom"] <= m["bar"]["bottom"],
-                                                f"{action['name']} is not in the header bar: {m}")
-                                self.assertLessEqual(action["bottom"], card["y"], action)
+                                self.assertTrue(card["x"] <= action["x"] and action["right"] <= card["right"]
+                                                and card["y"] <= action["y"] and action["bottom"] <= card["bottom"],
+                                                f"{action['name']} is not inside the picture: {m}")
+                                self.assertLess(action["y"] - card["y"], 24, action)
+                                self.assertLess(card["right"] - action["right"], 24 + 44 * 3 + 24, action)
                             else:
-                                self.assertGreaterEqual(action["y"], card["bottom"], f"{action['name']} is not under the card")
+                                self.assertGreaterEqual(action["y"], card["bottom"], f"{action['name']} is not under the picture")
+                        if width > height:
+                            self.assertTrue(m["bar"] and card["x"] <= m["bar"]["x"] and m["bar"]["right"] <= card["right"]
+                                and card["y"] <= m["bar"]["y"] and m["bar"]["bottom"] <= card["bottom"],
+                                    f"no header bar above the picture, the title sits in it: {m}")
+                        else:
+                            self.assertEqual((card["x"], card["w"]), (0, width), "picture is edge to edge")
                         for name in ("status", "temp"):
                             part = m[name]
                             self.assertTrue(card["x"] <= part["x"] and part["right"] <= card["right"]
@@ -376,7 +388,7 @@ class MobileLayoutBrowserTest(unittest.TestCase):
     def test_desktop_keeps_text_buttons_and_full_status(self):
         # A short desktop window (e.g. a laptop with a docked console) is not
         # a phone: it keeps the desktop controls too.
-        sizes = (DESKTOP, ("desktop-short", 1280, 480), ("desktop-short-narrow", 900, 450))
+        sizes = (DESKTOP, ("desktop-short", 1280, 480), ("desktop-short-narrow", 900, 500))
         for engine, browser in self.engines:
             for label, width, height in sizes:
                 with self.subTest(engine=engine, size=label):
@@ -395,6 +407,21 @@ class MobileLayoutBrowserTest(unittest.TestCase):
                         self.assertEqual(m["overlaps"], [])
                     finally:
                         context.close()
+
+    def test_a_very_short_desktop_window_uses_icon_buttons_that_still_fit(self):
+        # Under 480px tall the picture is too narrow for text buttons plus the
+        # full status text, so the four buttons shrink to 44px icons.
+        for engine, browser in self.engines:
+            with self.subTest(engine=engine):
+                context, page = self._page(browser, 900, 450, touch=False)
+                try:
+                    m = page.evaluate(MEASURE)
+                    self.assertEqual([a["name"] for a in m["actions"]],
+                                     ["Home", "Logout", "Camera settings", "Toggle fullscreen"])
+                    self.assertEqual({(round(a["w"]), round(a["h"])) for a in m["actions"]}, {(44, 44)})
+                    self.assertEqual(m["overlaps"], [])
+                finally:
+                    context.close()
 
     def test_phone_settings_sheet_fits_and_targets_stay_44px(self):
         # A 393x852 phone shows every panel without scrolling; smaller or

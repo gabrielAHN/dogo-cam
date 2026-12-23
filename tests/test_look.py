@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from test_mobile_ui import (  # noqa: E402
-    ENV, FEED_SVG, SERVO_JSON, SYSTEM_CHROME, SIMULATE_POLLS,
+    ENV, FEED_SVG, MEASURE, SERVO_JSON, SYSTEM_CHROME, SIMULATE_POLLS,
     _load_app, _QuietHandler, _ThreadedWSGI,
 )
 
@@ -60,17 +60,27 @@ OLD_LOOK = ["ffd650", "fcbe28", "fff0b4", "b8900e", "8a6a10", "3a2e0c", "ffd24a"
             "nunito", "fonts.googleapis", "linear-gradient", "radial-gradient", "conic-gradient",
             "@keyframes", "animation:", "animation-name"]
 # Colour emoji that read yellow or orange, or stand in for an icon we draw ourselves.
-YELLOW_EMOJI = ["☀", "🌙", "⏳", "🟡", "🐶", "🏠", "🔄", "🌡", "💧", "⭐", "💡", "🔆", "🟠", "🟨"]
+YELLOW_EMOJI = ["☀", "🌙", "⏳", "🟡", "🐶", "🏠", "🔄", "🌡", "💧", "⭐", "💡", "🔆", "🟠", "🟨", "📷"]
 
-# The old page's picture box (#video-feed, measured on origin/main ecedfc8 at
-# these window sizes): the picture filled the whole window, so w x h = window.
-# size -> (old w, old h, least share of old h, least share of old w, bar max, pad max, wide layout)
+# The picture the old page (origin/main ecedfc8) actually showed: the <img> filled the
+# window with object-fit: contain and the stream is 4:3, so it was the largest 4:3 box
+# in the window. The new page must reach this in BOTH dimensions (1px tolerance).
+# size -> (old shown width, old shown height)
 OLD_PICTURE = {
-    (1440, 900): (1440, 900, 0.88, None, 60, 16, True),
-    (1024, 768): (1024, 768, 0.88, None, 60, 16, True),
-    (852, 393): (852, 393, 0.82, None, 48, 8, True),
-    (390, 844): (390, 844, None, 0.95, None, 8, False),
+    (320, 568): (320, 240),
+    (390, 844): (390, 292.5),
+    (568, 320): (426.7, 320),
+    (852, 393): (524, 393),
+    (768, 1024): (768, 576),
+    (1024, 768): (1024, 768),
+    (1440, 900): (1200, 900),
+    (1920, 1080): (1440, 1080),
 }
+# Windows where the overlay layout must not overlap or cut anything off.
+OVERLAY_SIZES = ((568, 320), (640, 480), (852, 393), (1024, 768), (1440, 900), (1920, 1080))
+# The longest text the server sends for the status pill.
+LONGEST_STATUS = "🟡 Stream Stalled — reconnecting…"
+SCRIM = (17, 19, 23, 0.72)
 BUTTONS = ["Home", "Logout", "Camera settings", "Toggle fullscreen"]
 
 HEX = re.compile(r"(?<![\w&#-])#([0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})(?![\w-])")
@@ -329,9 +339,11 @@ class LookBrowserTest(unittest.TestCase):
     def test_page_and_card_use_the_tokens_in_light_and_dark(self):
         for scheme in ("light", "dark"):
             tokens = TOKENS[scheme]
-            for path, card in (("/", "#video-container"), ("/login", ".login-container")):
+            for path, card, radius in (("/", "#video-container", "0px"), ("/login", ".login-container", "22px")):
                 with self.subTest(scheme=scheme, path=path):
-                    context, page = self._open(path, scheme)
+                    # The camera page is measured stacked (390x844), where the title sits on the header bar.
+                    context, page = self._open(path, scheme, *((390, 844) if path == "/" else (1280, 800)),
+                                               touch=path == "/")
                     try:
                         got = page.evaluate("""(card) => {
                           const cs = (n) => getComputedStyle(n);
@@ -350,7 +362,7 @@ class LookBrowserTest(unittest.TestCase):
                         self.assertEqual(_hex(got["paper"]), tokens["--paper"])
                         self.assertEqual(_hex(got["surface"]), tokens["--surface"])
                         self.assertEqual(_hex(got["ink"]), tokens["--ink"])
-                        self.assertEqual(got["radius"], "22px")
+                        self.assertEqual(got["radius"], radius)
                         self.assertEqual(got["paperImage"], "none")
                         self.assertEqual(got["htmlImage"], "none")
                         self.assertEqual(got["animation"], ["none", "none"])
@@ -361,7 +373,7 @@ class LookBrowserTest(unittest.TestCase):
                     finally:
                         context.close()
 
-    def test_picture_fills_a_rounded_white_card(self):
+    def test_picture_fills_its_box_with_no_radius_border_or_shadow(self):
         for scheme in ("light", "dark"):
             for width, height in ((390, 844), (1440, 900)):
                 with self.subTest(scheme=scheme, size=f"{width}x{height}"):
@@ -380,11 +392,8 @@ class LookBrowserTest(unittest.TestCase):
                         for a, b in zip(m["card"], m["feed"]):
                             self.assertAlmostEqual(a, b, delta=1, msg=m)
                         self.assertEqual(m["overflow"], "hidden")
-                        self.assertEqual(m["radius"], "22px")
-                        self.assertEqual(m["border"], "0px")
+                        self.assertEqual((m["radius"], m["border"], m["shadow"]), ("0px", "0px", "none"))
                         self.assertEqual(_hex(m["bg"]), TOKENS[scheme]["--surface"])
-                        if scheme == "dark":
-                            self.assertEqual(m["shadow"], "none")
                         self.assertTrue(m["fits"])
                     finally:
                         context.close()
@@ -402,53 +411,63 @@ class LookBrowserTest(unittest.TestCase):
         return context, page
 
     def test_picture_is_not_smaller_than_the_old_page_allows(self):
-        for (width, height), (old_w, old_h, min_h, min_w, bar_max, pad_max, wide) in OLD_PICTURE.items():
+        for (width, height), (old_w, old_h) in OLD_PICTURE.items():
             for title in (True, False):
                 with self.subTest(size=f"{width}x{height}", title=title):
                     context, page = self._open_title("light", width, height, title)
                     try:
-                        m = page.evaluate("""() => { const b = (id) => { const n = document.getElementById(id), r = n.getBoundingClientRect();
-                              return {x: r.left, y: r.top, w: r.width, h: r.height, right: r.right, bottom: r.bottom,
-                                      shown: getComputedStyle(n).display !== 'none' && r.height > 0}; };
-                            return {feed: b('video-feed'), card: b('video-container'), bar: b('app-bar'),
+                        m = page.evaluate("""() => { const b = (id) => { const r = document.getElementById(id).getBoundingClientRect();
+                              return {x: r.left, y: r.top, w: r.width, h: r.height, right: r.right, bottom: r.bottom}; };
+                            return {feed: b('video-feed'), card: b('video-container'),
                                     scrollH: document.documentElement.scrollHeight, scrollW: document.documentElement.scrollWidth}; }""")
-                        feed, card, bar = m["feed"], m["card"], m["bar"]
-                        # The picture fills its card, and the page does not scroll.
+                        feed, card = m["feed"], m["card"]
+                        shown = f"picture {feed['w']:.1f}x{feed['h']:.1f} vs old {old_w}x{old_h}"
+                        # No share factor: at least the old size in both dimensions.
+                        self.assertGreaterEqual(feed["w"], old_w - 1, shown)
+                        self.assertGreaterEqual(feed["h"], old_h - 1, shown)
+                        self.assertAlmostEqual(feed["w"] / feed["h"], 4 / 3, delta=0.02, msg=shown)
                         for a, b in ((feed["x"], card["x"]), (feed["w"], card["w"]), (feed["h"], card["h"])):
                             self.assertAlmostEqual(a, b, delta=1)
-                        self.assertLessEqual(m["scrollH"], height, m)
-                        self.assertLessEqual(m["scrollW"], width, m)
-                        if min_h:
-                            self.assertGreaterEqual(feed["h"], min_h * old_h, f"picture {feed['w']:.0f}x{feed['h']:.0f} vs old {old_w}x{old_h}")
-                        if min_w:
-                            self.assertGreaterEqual(feed["w"], min_w * old_w, f"picture {feed['w']:.0f}x{feed['h']:.0f} vs old {old_w}x{old_h}")
-                        # Never wider than the old picture either, and still 4:3.
-                        self.assertLessEqual(feed["w"], old_w + 1)
-                        self.assertAlmostEqual(feed["w"] / feed["h"], 4 / 3, delta=0.02 if wide else 0.6)
-                        if wide:
-                            # The header bar stays (it carries the buttons), with or without the title.
-                            self.assertTrue(bar["shown"], bar)
-                            self.assertLessEqual(bar["h"], bar_max, bar)
-                            self.assertLessEqual(card["y"] - bar["bottom"], pad_max + 0.5, "gap above the card")
-                            self.assertLessEqual(height - card["bottom"], pad_max + 0.5, "gap below the card")
-                            self.assertLessEqual(card["x"], pad_max + (width - card["w"]) / 2 + 0.5)
+                        self.assertLessEqual(m["scrollW"], width, "sideways scroll")
+                        if width > height:
+                            # Overlay: the largest 4:3 box, centred both ways, no bar and no padding.
+                            self.assertLessEqual(m["scrollH"], height, "page scrolls")
+                            self.assertAlmostEqual(feed["x"], (width - feed["w"]) / 2, delta=1)
+                            self.assertAlmostEqual(feed["y"], (height - feed["h"]) / 2, delta=1)
+                            self.assertTrue(abs(feed["w"] - width) <= 1 or abs(feed["h"] - height) <= 1, shown)
                         else:
-                            self.assertLessEqual(card["x"], pad_max + 0.5, "side padding")
-                            self.assertLessEqual(width - card["right"], pad_max + 0.5, "side padding")
-                            if title:
-                                self.assertTrue(bar["shown"], bar)
-                                self.assertLessEqual(card["y"] - bar["bottom"], pad_max + 0.5)
-                            else:
-                                # No header at all: the picture moves up to the page padding.
-                                self.assertFalse(bar["shown"], bar)
-                                self.assertLessEqual(card["y"], pad_max + 0.5)
+                            # Stacked: edge to edge under the header bar (none with the title off).
+                            self.assertAlmostEqual(feed["x"], 0, delta=1)
+                            self.assertAlmostEqual(feed["w"], width, delta=1)
+                            if not title:
+                                self.assertAlmostEqual(feed["y"], 0, delta=1)
+                            if (width, height) in ((390, 844), (768, 1024)):
+                                self.assertLessEqual(m["scrollH"], height, "page scrolls")
                     finally:
                         context.close()
 
+    def test_fullscreen_picture_is_the_old_size(self):
+        # body.mobile-fullscreen is untouched: the picture fills the window and shows the same
+        # largest 4:3 box as the old page.
+        for (width, height), (old_w, old_h) in OLD_PICTURE.items():
+            with self.subTest(size=f"{width}x{height}"):
+                context, page = self._open_title("light", width, height, True)
+                try:
+                    page.evaluate("enterMobileFullscreen()")
+                    m = page.evaluate("""() => { const r = document.getElementById('video-feed').getBoundingClientRect();
+                        return {w: r.width, h: r.height, fit: getComputedStyle(document.getElementById('video-feed')).objectFit}; }""")
+                    self.assertEqual(m["fit"], "contain")
+                    self.assertEqual((round(m["w"]), round(m["h"])), (width, height))
+                    scale = min(m["w"] / 4, m["h"] / 3)
+                    self.assertAlmostEqual(scale * 4, old_w, delta=1)
+                    self.assertAlmostEqual(scale * 3, old_h, delta=1)
+                finally:
+                    context.close()
+
     def test_four_buttons_are_real_buttons_in_the_same_order_with_title_on_and_off(self):
         for scheme in ("light", "dark"):
-            for (width, height), spec in OLD_PICTURE.items():
-                wide = spec[6]
+            for (width, height) in OLD_PICTURE:
+                overlay = width > height
                 for title in (True, False):
                     with self.subTest(scheme=scheme, size=f"{width}x{height}", title=title):
                         context, page = self._open_title(scheme, width, height, title)
@@ -456,21 +475,20 @@ class LookBrowserTest(unittest.TestCase):
                             m = page.evaluate("""() => {
                               const label = (n) => (n.getAttribute('aria-label') || n.textContent).trim();
                               const all = [...document.querySelectorAll('#top-actions > a, #top-actions > button')];
-                              const bar = document.getElementById('app-bar').getBoundingClientRect();
                               const card = document.getElementById('video-container').getBoundingClientRect();
                               const items = all.map(n => { const r = n.getBoundingClientRect(), cs = getComputedStyle(n);
                                 const mid = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
                                 return {name: label(n), x: r.left, y: r.top, w: r.width, h: r.height, right: r.right, bottom: r.bottom,
-                                        opacity: cs.opacity, visibility: cs.visibility, display: cs.display,
+                                        opacity: cs.opacity, visibility: cs.visibility, display: cs.display, color: cs.color,
                                         onTop: !!mid && (mid === n || n.contains(mid)),
                                         bg: cs.backgroundColor, border: cs.borderTopColor, borderW: cs.borderTopWidth, radius: cs.borderTopLeftRadius}; });
                               const h1 = document.getElementById('stream-title');
                               const t = h1.getBoundingClientRect(), tcs = getComputedStyle(h1);
-                              return {items, bar: {top: bar.top, bottom: bar.bottom, h: bar.height}, card: {top: card.top, bottom: card.bottom},
-                                      title: tcs.display === 'none' ? null : {right: t.left + t.width - parseFloat(tcs.paddingRight), h: t.height},
+                              return {items, card: {x: card.left, y: card.top, right: card.right, top: card.top, bottom: card.bottom},
+                                      title: tcs.display === 'none' || !h1.getClientRects().length ? null
+                                             : {x: t.left, right: t.right, bottom: t.bottom, bg: tcs.backgroundColor, color: tcs.color},
                                       ids: ['settings-btn', 'fullscreen-btn'].map(id => document.querySelectorAll('#' + id).length),
                                       count: document.querySelectorAll('#top-actions').length,
-                                      barBg: getComputedStyle(document.getElementById('app-bar')).backgroundColor,
                                       paper: getComputedStyle(document.body).backgroundColor};
                             }""")
                             self.assertEqual([i["name"] for i in m["items"]], BUTTONS)
@@ -487,21 +505,32 @@ class LookBrowserTest(unittest.TestCase):
                                 self.assertLessEqual(a["right"], b["x"] + 0.5)
                                 self.assertAlmostEqual(a["y"] + a["h"] / 2, b["y"] + b["h"] / 2, delta=2)
                             tokens = TOKENS[scheme]
-                            if wide:
-                                bar = m["bar"]
+                            card = m["card"]
+                            if overlay:
                                 for i in m["items"]:
-                                    self.assertTrue(bar["top"] <= i["y"] and i["bottom"] <= bar["bottom"], f"{i['name']} is not in the header bar")
-                                    # --surface-2 on the header's --surface.
-                                    self.assertEqual(_hex(i["bg"]), tokens["--surface-2"])
-                                self.assertEqual(_hex(m["barBg"]), tokens["--surface"])
+                                    # Inside the picture's top right corner, dark translucent, white, no border.
+                                    self.assertTrue(card["x"] <= i["x"] and i["right"] <= card["right"]
+                                                    and card["top"] <= i["y"] and i["bottom"] <= card["bottom"],
+                                                    f"{i['name']} is not inside the picture")
+                                    self.assertLess(i["y"] - card["top"], 24, i)
+                                    self.assertEqual(_rgb(i["bg"]), SCRIM, i)
+                                    self.assertEqual(_hex(i["color"]), "#ffffff")
+                                    self.assertEqual(_rgb(i["border"])[3], 0, i)
+                                self.assertLess(card["right"] - m["items"][-1]["right"], 24)
                                 if m["title"]:
                                     self.assertLessEqual(m["title"]["right"], m["items"][0]["x"] + 0.5, "title runs under the buttons")
+                                    self.assertEqual(_rgb(m["title"]["bg"]), SCRIM)
+                                    self.assertEqual(_hex(m["title"]["color"]), "#ffffff")
+                                self.assertEqual(_hex(m["paper"]), tokens["--paper"])
                             else:
                                 for i in m["items"]:
-                                    self.assertGreaterEqual(i["y"], m["card"]["bottom"], f"{i['name']} is not under the card")
+                                    self.assertGreaterEqual(i["y"], card["bottom"], f"{i['name']} is not under the picture")
                                     # --surface with a 1px --line border, so they read as buttons on --paper.
                                     self.assertEqual(_hex(i["bg"]), tokens["--surface"])
                                     self.assertEqual((i["borderW"], _hex(i["border"])), ("1px", tokens["--line"]))
+                                if m["title"]:
+                                    self.assertLessEqual(m["title"]["bottom"], card["top"] + 0.5, "title is above the picture")
+                                    self.assertEqual(_hex(m["title"]["color"]), tokens["--ink"])
                                 self.assertEqual(_hex(m["paper"]), tokens["--paper"])
                             # Same keyboard order whatever the layout and the title.
                             order = []
@@ -512,6 +541,78 @@ class LookBrowserTest(unittest.TestCase):
                             self.assertEqual(order, BUTTONS)
                         finally:
                             context.close()
+
+    def _overlay_problems(self, width, height, title, camera):
+        """Overlap, cut-off and drag checks of one window; a list of problem strings."""
+        context, page = self._open_title("light", width, height, title)
+        try:
+            page.evaluate(SIMULATE_POLLS.replace("⚪ Stream Cooling Down", LONGEST_STATUS))
+            m = page.evaluate(MEASURE)
+            problems = [f"overlap: {o}" for o in m["overlaps"]]
+            card = m["card"]
+            inside = lambda b: card["x"] - 0.5 <= b["x"] and b["right"] <= card["right"] + 0.5 \
+                and card["y"] - 0.5 <= b["y"] and b["bottom"] <= card["bottom"] + 0.5
+            pieces = {"status": m["status"], "temp": m["temp"], **{a["name"]: a for a in m["actions"]}}
+            if m["h1"]:
+                pieces["title"] = m["h1"]
+            if m["panel"]:
+                pieces["message"] = m["panel"]
+            problems += [f"{k} is outside the picture" for k, b in pieces.items() if not inside(b)]
+            problems += [f"{k} is outside the window" for k, b in pieces.items()
+                         if b["x"] < 0 or b["right"] > width or b["y"] < 0 or b["bottom"] > height]
+            if m["clipped"] > 1:
+                problems.append(f"the picture box cuts off {m['clipped']}px of its content")
+            if m["h1"] and (m["h1Overflow"] > 1 or m["h1"]["lines"] != 1):
+                problems.append("title is cut off or wraps")
+            if m["temp"]["lines"] != 1:
+                problems.append("temperature wraps")
+            # Corners: title top left with the status under it (status alone when the title is off),
+            # buttons top right, temperature bottom centre.
+            status = m["status"]
+            if m["h1"]:
+                problems += [] if status["y"] >= m["h1"]["bottom"] - 0.5 else ["status is not under the title"]
+                problems += [] if abs(status["x"] - m["h1"]["x"]) < 1 else ["status is not aligned with the title"]
+            temp = m["temp"]
+            problems += [] if abs((temp["x"] + temp["right"]) / 2 - (card["x"] + card["right"]) / 2) < 2 else ["temperature is not centred"]
+            problems += [] if card["bottom"] - temp["bottom"] < 40 else ["temperature is not at the bottom"]
+            # A drag on the free picture area must reach the picture: no piece's container may cover
+            # the middle of the picture or the empty top and bottom edge strips.
+            hits = page.evaluate("""() => { const c = document.getElementById('video-container').getBoundingClientRect();
+                const at = (fx, fy) => { const n = document.elementFromPoint(c.left + c.width * fx, c.top + c.height * fy);
+                    return n ? (n.closest('#video-container') ? 'picture' : (n.id || n.tagName)) : 'none'; };
+                return [at(0.5, 0.5), at(0.5, 0.06), at(0.3, 0.93), at(0.7, 0.93), at(0.95, 0.5), at(0.05, 0.5)]; }""")
+            for point, hit in zip(("centre", "top middle", "bottom left", "bottom right", "right middle", "left middle"), hits):
+                if hit != "picture":
+                    problems.append(f"{point} of the picture is covered by {hit}")
+            return problems
+        finally:
+            context.close()
+
+    def test_nothing_overlaps_or_is_cut_off_on_the_picture(self):
+        for camera in (True, False):
+            with patch.multiple(self.mod, camera_available=camera):
+                for width, height in OVERLAY_SIZES:
+                    for title in (True, False):
+                        with self.subTest(camera=camera, size=f"{width}x{height}", title=title):
+                            self.assertEqual(self._overlay_problems(width, height, title, camera), [])
+
+    def test_a_drag_on_the_free_picture_area_still_moves_the_camera(self):
+        # The pan/tilt handler lives on the picture: pressing a free spot must start a hold.
+        for width, height in ((852, 393), (1440, 900)):
+            with self.subTest(size=f"{width}x{height}"):
+                context, page = self._open_title("light", width, height, True)
+                try:
+                    page.evaluate("""() => { window.__moves = []; const real = window.fetch;
+                        window.fetch = (url, opts) => { window.__moves.push(String(url)); return real(url, opts); }; }""")
+                    box = page.locator("#video-container").bounding_box()
+                    page.mouse.move(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.12)
+                    page.mouse.down()
+                    page.wait_for_timeout(250)
+                    page.mouse.up()
+                    self.assertTrue(any("/servo/move" in u for u in page.evaluate("window.__moves")),
+                                    "a press on the free picture area did not move the camera")
+                finally:
+                    context.close()
 
     def test_dialog_title_has_no_stray_icon(self):
         self.assertNotIn("⚙ Camera Controls", TEMPLATES["index"])
@@ -534,7 +635,18 @@ class LookBrowserTest(unittest.TestCase):
                     ring = page.evaluate("""() => { const s = getComputedStyle(document.activeElement);
                         return [s.outlineStyle, s.outlineWidth, s.outlineColor, s.outlineOffset]; }""")
                     self.assertEqual((ring[0], ring[1], ring[3]), ("solid", "2px", "2px"))
-                    self.assertEqual(_hex(ring[2]), accent)
+                    # On the picture (overlay layout) the ring is white, as in fullscreen.
+                    self.assertEqual(_hex(ring[2]), "#ffffff")
+                    # Under the picture (stacked) it is the accent.
+                    stacked_ctx, stacked = self._open("/", scheme, 390, 844, touch=True)
+                    try:
+                        stacked.keyboard.press("Tab")
+                        stacked_ring = stacked.evaluate("""() => { const s = getComputedStyle(document.activeElement);
+                            return [s.outlineStyle, s.outlineWidth, s.outlineColor, s.outlineOffset]; }""")
+                        self.assertEqual((stacked_ring[0], stacked_ring[1], stacked_ring[3]), ("solid", "2px", "2px"))
+                        self.assertEqual(_hex(stacked_ring[2]), accent)
+                    finally:
+                        stacked_ctx.close()
                     page.click("#settings-btn")
                     page.wait_for_selector("#servo-controls-modal.active")
                     m = page.evaluate("""() => {
@@ -633,6 +745,33 @@ class LookBrowserTest(unittest.TestCase):
                                         self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
                                 finally:
                                     context.close()
+
+    def test_the_whole_remember_row_is_one_44px_target(self):
+        for width, height, touch in ((390, 844, True), (1280, 800, False)):
+            with self.subTest(size=f"{width}x{height}"):
+                context, page = self._open("/login", "light", width, height, touch=touch)
+                try:
+                    m = page.evaluate("""() => { const row = document.querySelector('.remember-me').getBoundingClientRect();
+                        const label = document.querySelector('.remember-me label').getBoundingClientRect();
+                        const box = document.getElementById('remember').getBoundingClientRect();
+                        return {rowH: row.height, labelH: label.height, rowL: row.left, rowR: row.right,
+                                labelL: label.left, labelR: label.right, box: [box.left, box.top, box.right, box.bottom]}; }""")
+                    self.assertGreaterEqual(m["rowH"], 44)
+                    self.assertGreaterEqual(m["labelH"], 44)
+                    # The label covers the row from the checkbox's column to the right edge.
+                    self.assertLessEqual(m["labelL"], m["box"][0] + 0.5)
+                    self.assertAlmostEqual(m["labelR"], m["rowR"], delta=1)
+                    start = page.is_checked("#remember")
+                    # A press on the label text, and on the empty part of the row to its right and
+                    # above the checkbox, toggles the box; so does the box itself.
+                    for x, y in ((m["labelR"] - 8, m["box"][1] - 8), (m["labelR"] - 8, (m["box"][1] + m["box"][3]) / 2),
+                                 ((m["box"][0] + m["box"][2]) / 2, (m["box"][1] + m["box"][3]) / 2)):
+                        before = page.is_checked("#remember")
+                        page.mouse.click(x, y)
+                        self.assertNotEqual(page.is_checked("#remember"), before, f"click at {x:.0f},{y:.0f}")
+                    self.assertNotEqual(page.is_checked("#remember"), start)
+                finally:
+                    context.close()
 
     def test_login_form_keeps_its_fields_and_a_wrong_login_shows_a_red_message(self):
         context, page = self._open("/login", "light")
