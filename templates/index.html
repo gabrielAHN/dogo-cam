@@ -4,8 +4,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#16191f" media="(prefers-color-scheme: dark)">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="mobile-web-app-capable" content="yes">
     <title>{{ dog_name }} Stream</title>
     <script>
@@ -16,179 +19,327 @@
             }
         } catch (e) { /* storage blocked: keep the title */ }
     </script>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@700&display=swap">
     <script src="https://unpkg.com/htmx.org@1.9.10"></script>
     <style>
+        :root {
+            color-scheme: light dark;
+            --paper: #f2f2f7;
+            --surface: #ffffff;
+            --surface-2: #eef1f5;
+            --bubble: #e9ebf0;
+            --ink: #111317;
+            --muted: #55595f;
+            --line: #d3d7de;
+            --line-soft: #e4e7ec;
+            --accent: #0a60d0;
+            --accent-fill: #0a60d0;
+            --off: #c2121a;
+            --off-soft: #fdecec;
+            --shadow-card: 0 1px 2px rgba(17, 19, 23, 0.05);
+            --active-piece: var(--surface);
+            --shadow-float: 0 12px 32px rgba(17, 19, 23, 0.14), 0 0 0 1px var(--line-soft);
+            /* Overlays on the picture stay dark in both themes. */
+            --scrim: rgba(17, 19, 23, 0.72);
+            --scrim-hover: rgba(17, 19, 23, 0.88);
+            --backdrop: rgba(17, 19, 23, 0.5);
+            --dot-ok: #5fd07f;
+            --dot-off: #ff8593;
+            --dot-idle: rgba(255, 255, 255, 0.75);
+            --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            --vh: 100vh;
+            /* Height of the header bar above a stacked picture. */
+            --bar: 56px;
+            /* Room the four buttons take (icon-only form; text form: see below). */
+            --actions-w: 304px;
+        }
+
+        @supports (height: 100dvh) {
+            :root {
+                --vh: 100dvh;
+            }
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --paper: #0a0c0f;
+                --surface: #16191f;
+                --surface-2: #1f242c;
+                --bubble: #22272f;
+                --ink: #f1f3f6;
+                --muted: #a9adb3;
+                --line: #363d48;
+                --line-soft: #252a32;
+                --accent: #4c9aff;
+                --off: #ff8593;
+                --off-soft: #321719;
+                --shadow-card: none;
+                --active-piece: var(--line);
+                --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--line-soft);
+                --backdrop: rgba(0, 0, 0, 0.6);
+            }
+        }
+
+        *:focus-visible {
+            outline: 2px solid var(--accent);
+            outline-offset: 2px;
+        }
+
         html,
         body {
             margin: 0;
             padding: 0;
-            height: 100%;
-            overflow: hidden;
-            background-color: #000;
-
+            min-height: 100%;
+            background-color: var(--paper);
+            color: var(--ink);
+            font-family: var(--font);
+            font-size: 16px;
+            line-height: 1.45;
+            -webkit-text-size-adjust: 100%;
         }
 
-        #video-container {
+        /* Layout 1, stacked (a window not wider than it is tall): header bar with the
+           title, the picture edge to edge at 4:3, the buttons under it. Layout 2,
+           overlay (wider than tall), is the last block of this stylesheet. */
+        #page {
+            position: relative;
+            box-sizing: border-box;
+            min-height: 100vh;
+            min-height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .title-hidden #page {
+            padding-top: env(safe-area-inset-top);
+        }
+
+        /* Header bar */
+        #app-bar {
             width: 100%;
-            height: 100%;
+            box-sizing: border-box;
+            background-color: var(--surface);
+            border-bottom: 1px solid var(--line-soft);
+            padding-top: env(safe-area-inset-top);
+        }
+
+        /* Without the title there is no header bar at all. */
+        .title-hidden #app-bar {
+            display: none;
+        }
+
+        #stream-title {
+            box-sizing: border-box;
+            height: calc(var(--bar) - 1px);
+            margin: 0;
+            padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+            color: var(--ink);
+            font-size: 28px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            line-height: calc(var(--bar) - 1px);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* The picture: as wide as the window, 4:3, no padding, radius or shadow. */
+        #video-container {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 4 / 3;
+            margin: 0;
             display: flex;
             align-items: center;
             justify-content: center;
-            position: relative;
+            box-sizing: border-box;
+            background-color: var(--surface);
+            overflow: hidden;
             touch-action: none;
             user-select: none;
         }
 
-        h1 {
-            font-family: 'Roboto', sans-serif;
-            color: #fff;
-            text-align: center;
-            position: absolute;
-            top: 20px;
-            left: 50%;
-            transform: translateX(-50%);
-            z-index: 10;
-            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+        /* Without a camera the box may grow so the message is never cut off. */
+        #video-container.no-camera {
+            aspect-ratio: auto;
+            min-height: 75vw;
+            padding: 56px 12px 52px;
         }
 
-        img {
+        #video-feed {
             width: 100%;
             height: 100%;
-            object-fit: contain;
+            object-fit: cover;
             display: block;
         }
 
+        /* Overlays on the picture stay dark and translucent so they read over any frame. */
+        #stream-status,
         #temp {
-            color: #fff;
             position: absolute;
-            bottom: 20px;
-            left: 50%;
-            transform: translateX(-50%);
             z-index: 10;
-            font-family: 'Roboto', sans-serif;
+            box-sizing: border-box;
+            background-color: var(--scrim);
+            color: #fff;
+            font-variant-numeric: tabular-nums;
         }
 
         #stream-status {
-            color: #fff;
-            position: absolute;
-            top: 20px;
-            left: 20px;
+            top: 12px;
+            left: 12px;
             z-index: 11;
-            font-family: 'Roboto', sans-serif;
-            background-color: rgba(0, 0, 0, 0.6);
-            padding: 8px 12px;
-            border-radius: 6px;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px;
+            border-radius: 999px;
+            font-size: 14px;
+            line-height: 20px;
+            white-space: nowrap;
+        }
+
+        #stream-status::before {
+            content: "";
+            flex: none;
+            width: 8px;
+            height: 8px;
+            box-sizing: border-box;
+            border-radius: 50%;
+            border: 2px solid var(--dot-idle);
+        }
+
+        #stream-status[data-state="live"]::before {
+            background-color: var(--dot-ok);
+            border-color: var(--dot-ok);
+        }
+
+        #stream-status[data-state="off"]::before {
+            background-color: var(--dot-off);
+            border-color: var(--dot-off);
+        }
+
+        .status-dot {
+            display: none;
+        }
+
+        #temp {
+            left: 50%;
+            bottom: 12px;
+            transform: translateX(-50%);
+            max-width: calc(100% - 24px - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right)));
+            padding: 6px 12px;
+            border-radius: 999px;
+            font-size: 14px;
+            line-height: 20px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .status-short,
+        .temp-short {
+            display: none;
+        }
+
+        .camera-unavailable {
+            max-width: 420px;
+            margin: 8px;
+            padding: 12px 16px;
+            box-sizing: border-box;
+            background-color: var(--off-soft);
+            color: var(--ink);
+            border-radius: 16px;
+            text-align: center;
+            font-size: 15px;
+        }
+
+        .camera-icon {
+            width: 32px;
+            height: 32px;
+            margin: 0 auto 4px;
+            background-color: var(--off);
+            -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z'/%3E%3Ccircle cx='12' cy='13' r='4'/%3E%3C/svg%3E") center / contain no-repeat;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z'/%3E%3Ccircle cx='12' cy='13' r='4'/%3E%3C/svg%3E") center / contain no-repeat;
+        }
+
+        .camera-unavailable p {
+            margin: 4px 0;
+        }
+
+        .camera-unavailable p strong {
+            color: var(--off);
+            font-size: 18px;
+            font-weight: 700;
+        }
+
+        .camera-unavailable .unavailable-note {
+            margin-top: 8px;
+            color: var(--muted);
             font-size: 14px;
         }
 
+        /* Buttons under the picture */
         #top-actions {
-            position: absolute;
-            top: 20px;
-            right: 20px;
-            z-index: 11;
+            box-sizing: border-box;
+            width: 100%;
+            margin: 0;
+            padding: 8px max(16px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
             display: flex;
             align-items: center;
-            gap: 8px;
             flex-wrap: wrap;
-            justify-content: flex-end;
-            max-width: min(76vw, 720px);
+            gap: 8px;
         }
 
         .top-action {
+            --icon: none;
             min-height: 44px;
+            box-sizing: border-box;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            background-color: rgba(0, 0, 0, 0.6);
-            color: #fff;
-            border: 2px solid rgba(255, 255, 255, 0.3);
-            border-radius: 8px;
-            padding: 0 14px;
-            font-size: 14px;
+            background-color: var(--surface);
+            color: var(--ink);
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            padding: 0 16px;
+            font-family: var(--font);
+            font-size: 15px;
+            font-weight: 600;
             line-height: 1;
             cursor: pointer;
-            font-family: 'Roboto', sans-serif;
             text-decoration: none;
-            transition: all 0.3s ease;
+            transition: background-color 0.14s ease-out, color 0.14s ease-out;
             -webkit-tap-highlight-color: transparent;
         }
 
         .top-action:hover {
-            background-color: rgba(0, 0, 0, 0.8);
-            border-color: rgba(255, 255, 255, 0.6);
+            background-color: var(--surface-2);
         }
 
         .top-action:active {
-            transform: scale(0.95);
+            transform: scale(0.98);
         }
 
-        #fullscreen-btn {
-            position: absolute;
-            top: 20px;
-            right: 20px;
-            z-index: 11;
-            background-color: rgba(0, 0, 0, 0.6);
-            color: #fff;
-            border: 2px solid rgba(255, 255, 255, 0.3);
-            border-radius: 8px;
-            padding: 12px 16px;
-            font-size: 24px;
-            cursor: pointer;
-            font-family: 'Roboto', sans-serif;
-            transition: all 0.3s ease;
-            -webkit-tap-highlight-color: transparent;
-        }
-
-        #fullscreen-btn:hover {
-            background-color: rgba(0, 0, 0, 0.8);
-            border-color: rgba(255, 255, 255, 0.6);
-        }
-
-        #fullscreen-btn:active {
-            transform: scale(0.95);
-        }
-
-        #settings-btn {
-            position: absolute;
-            top: 20px;
-            right: 90px;
-            z-index: 11;
-            background-color: rgba(0, 0, 0, 0.6);
-            color: #fff;
-            border: 2px solid rgba(255, 255, 255, 0.3);
-            border-radius: 8px;
-            padding: 12px 16px;
-            font-size: 24px;
-            cursor: pointer;
-            font-family: 'Roboto', sans-serif;
-            transition: all 0.3s ease;
-            -webkit-tap-highlight-color: transparent;
-            display: block;
-        }
-
-        #top-actions #fullscreen-btn,
-        #top-actions #settings-btn {
-            position: static;
-            top: auto;
-            right: auto;
+        #top-actions #settings-btn,
+        #top-actions #fullscreen-btn {
             min-width: 44px;
             padding: 0 12px;
+            font-size: 22px;
+            font-weight: 400;
         }
 
         #top-actions #settings-btn {
-            display: inline-flex;
+            margin-left: auto;
         }
 
-        #settings-btn:hover {
-            background-color: rgba(0, 0, 0, 0.8);
-            border-color: rgba(255, 255, 255, 0.6);
+        a.top-action[data-icon="home"] {
+            --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'/%3E%3C/svg%3E");
         }
 
-        #settings-btn:active {
-            transform: scale(0.95);
+        a.top-action[data-icon="logout"] {
+            --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'/%3E%3Cpath d='M16 17l5-5-5-5'/%3E%3Cpath d='M21 12H9'/%3E%3C/svg%3E");
         }
 
+        /* Settings dialog */
         #servo-controls-modal {
             display: none;
             position: fixed;
@@ -196,7 +347,10 @@
             left: 0;
             width: 100%;
             height: 100%;
-            background-color: rgba(0, 0, 0, 0.85);
+            box-sizing: border-box;
+            padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+                     max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+            background-color: var(--backdrop);
             z-index: 100;
             align-items: center;
             justify-content: center;
@@ -208,32 +362,37 @@
         }
 
         #servo-controls {
-            background-color: rgba(20, 20, 20, 0.95);
-            border-radius: 16px;
-            padding: 25px;
+            position: relative;
+            box-sizing: border-box;
+            width: 100%;
+            max-width: 420px;
+            max-height: 100%;
+            overflow-y: auto;
             display: flex;
             flex-direction: column;
-            gap: 20px;
-            border: 2px solid rgba(255, 255, 255, 0.3);
-            max-height: 90vh;
-            overflow-y: auto;
-            max-width: 400px;
-            width: 90%;
+            gap: 16px;
+            padding: 24px;
+            background-color: var(--surface);
+            color: var(--ink);
+            border-radius: 22px;
+            box-shadow: var(--shadow-float);
         }
 
         .modal-header {
-            color: #fff;
-            font-family: 'Roboto', sans-serif;
-            font-size: 22px;
-            text-align: center;
-            margin-bottom: 5px;
-            font-weight: bold;
+            min-height: 44px;
+            display: flex;
+            align-items: center;
+            margin: 0;
+            padding-right: 44px;
+            font-size: 18px;
+            font-weight: 700;
+            letter-spacing: -0.01em;
         }
 
         .close-modal {
-            position: fixed;
-            top: 20px;
-            right: 20px;
+            position: absolute;
+            top: 16px;
+            right: 16px;
             width: 44px;
             height: 44px;
             display: flex;
@@ -241,22 +400,19 @@
             justify-content: center;
             padding: 0;
             border: 0;
+            border-radius: 12px;
             background: none;
-            color: #fff;
-            font-size: 36px;
+            color: var(--ink);
+            font-size: 30px;
             line-height: 1;
             font-family: inherit;
             cursor: pointer;
+            transition: background-color 0.14s ease-out;
             -webkit-tap-highlight-color: transparent;
         }
 
-        .title-hidden #stream-title {
-            display: none;
-        }
-
-        .status-short,
-        .temp-short {
-            display: none;
+        .close-modal:hover {
+            background-color: var(--surface-2);
         }
 
         .servo-axes,
@@ -265,11 +421,11 @@
         }
 
         .servo-label.pan-label {
-            margin-top: 15px;
+            margin-top: 12px;
         }
 
         #btn-reset {
-            margin-top: 15px;
+            margin-top: 12px;
         }
 
         .switch-row {
@@ -279,9 +435,9 @@
             align-items: center;
             justify-content: space-between;
             gap: 12px;
-            color: #fff;
-            font-family: 'Roboto', sans-serif;
-            font-size: 15px;
+            color: var(--ink);
+            font-size: 16px;
+            font-weight: 600;
             cursor: pointer;
             -webkit-tap-highlight-color: transparent;
         }
@@ -291,44 +447,40 @@
             -webkit-appearance: none;
             flex: none;
             position: relative;
+            box-sizing: border-box;
             width: 48px;
             height: 28px;
             margin: 0;
-            border-radius: 14px;
-            background-color: rgba(255, 255, 255, 0.25);
+            border-radius: 999px;
+            border: 2px solid var(--muted);
+            background-color: var(--surface-2);
             cursor: pointer;
-            transition: background-color 0.2s ease;
+            transition: background-color 0.14s ease-out, border-color 0.14s ease-out;
         }
 
         .switch-row input::after {
             content: "";
             position: absolute;
-            top: 3px;
-            left: 3px;
-            width: 22px;
-            height: 22px;
+            top: 2px;
+            left: 2px;
+            width: 20px;
+            height: 20px;
             border-radius: 50%;
-            background-color: #fff;
-            transition: transform 0.2s ease;
+            background-color: var(--muted);
+            transition: transform 0.14s ease-out, background-color 0.14s ease-out;
         }
 
         .switch-row input:checked {
-            background-color: #4CAF50;
+            background-color: var(--accent-fill);
+            border-color: var(--accent-fill);
         }
 
         .switch-row input:checked::after {
+            background-color: #fff;
             transform: translateX(20px);
         }
 
-        .switch-row input:focus-visible {
-            outline: 2px solid #fff;
-            outline-offset: 2px;
-        }
-
         .servo-panel {
-            background-color: rgba(0, 0, 0, 0.7);
-            border-radius: 12px;
-            padding: 15px;
             display: none;
             flex-direction: column;
             align-items: center;
@@ -340,21 +492,23 @@
         }
 
         .controls-hint {
-            background-color: rgba(76, 175, 80, 0.2);
-            border: 1px solid rgba(76, 175, 80, 0.5);
-            border-radius: 8px;
+            width: 100%;
+            box-sizing: border-box;
+            background-color: var(--surface-2);
+            border-radius: 12px;
             padding: 12px;
-            color: #fff;
+            color: var(--muted);
             font-size: 13px;
             text-align: center;
-            margin-top: 10px;
+            margin-top: 8px;
         }
 
         .keyboard-hint {
-            font-family: monospace;
-            background-color: rgba(0, 0, 0, 0.5);
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            background-color: var(--surface);
+            color: var(--ink);
             padding: 2px 6px;
-            border-radius: 3px;
+            border-radius: 8px;
             margin: 0 2px;
         }
 
@@ -363,21 +517,17 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            color: #fff;
-            font-family: 'Roboto', sans-serif;
-            font-size: 13px;
-            opacity: 0.8;
-            margin-bottom: 6px;
-            text-transform: uppercase;
-            letter-spacing: 0.06em;
+            color: var(--ink);
+            font-size: 15px;
+            font-weight: 600;
+            margin-bottom: 4px;
         }
 
         .servo-value {
-            color: #4CAF50;
-            font-family: 'Roboto', monospace;
-            font-size: 17px;
-            font-weight: bold;
-            opacity: 1;
+            color: var(--muted);
+            font-size: 14px;
+            font-weight: 400;
+            font-variant-numeric: tabular-nums;
         }
 
         .servo-buttons {
@@ -386,24 +536,24 @@
         }
 
         .tilt-buttons {
-            grid-template-columns: 60px;
-            grid-template-rows: repeat(2, 60px);
+            grid-template-columns: 56px;
+            grid-template-rows: repeat(2, 56px);
         }
 
         .pan-buttons {
-            grid-template-columns: repeat(2, 60px);
-            grid-template-rows: 60px;
+            grid-template-columns: repeat(2, 56px);
+            grid-template-rows: 56px;
         }
 
-        .servo-btn {
-            background-color: rgba(255, 255, 255, 0.15);
-            color: #fff;
-            border: 2px solid rgba(255, 255, 255, 0.3);
-            border-radius: 8px;
-            font-size: 28px;
+        .servo-btn,
+        .reset-btn {
+            background-color: var(--surface-2);
+            color: var(--ink);
+            border: 0;
+            border-radius: 12px;
             cursor: pointer;
-            font-family: 'Roboto', sans-serif;
-            transition: all 0.2s ease;
+            font-family: var(--font);
+            transition: background-color 0.14s ease-out;
             -webkit-tap-highlight-color: transparent;
             display: flex;
             align-items: center;
@@ -413,48 +563,59 @@
             padding: 0;
         }
 
-        .servo-btn:active:not(:disabled) {
-            transform: scale(0.9);
-            background-color: rgba(255, 255, 255, 0.3);
+        .servo-btn {
+            font-size: 22px;
+        }
+
+        .servo-btn:hover:not(:disabled),
+        .reset-btn:hover:not(:disabled) {
+            background-color: var(--bubble);
+        }
+
+        .servo-btn:active:not(:disabled),
+        .reset-btn:active:not(:disabled) {
+            transform: scale(0.98);
         }
 
         .servo-btn:disabled {
-            opacity: 0.3;
+            opacity: 0.4;
             cursor: not-allowed;
-            border-color: rgba(255, 255, 255, 0.1);
         }
 
         .reset-btn {
-            background-color: rgba(255, 165, 0, 0.2);
-            color: #fff;
-            border: 2px solid rgba(255, 165, 0, 0.5);
-            border-radius: 8px;
-            font-size: 15px;
-            cursor: pointer;
-            font-family: 'Roboto', sans-serif;
-            transition: all 0.2s ease;
-            -webkit-tap-highlight-color: transparent;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            touch-action: manipulation;
-            user-select: none;
-            padding: 12px 16px;
+            gap: 8px;
+            min-height: 44px;
+            padding: 0 16px;
             width: 100%;
-            font-weight: bold;
+            font-size: 15px;
+            font-weight: 600;
         }
 
-        .reset-btn:active {
-            transform: scale(0.95);
-            background-color: rgba(255, 165, 0, 0.4);
-            border-color: rgba(255, 165, 0, 0.8);
+        .reset-btn::before,
+        .dn-icon {
+            content: "";
+            flex: none;
+            width: 20px;
+            height: 20px;
+            background-color: currentColor;
+            -webkit-mask: var(--icon) center / contain no-repeat;
+            mask: var(--icon) center / contain no-repeat;
         }
 
+        .reset-btn {
+            --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'/%3E%3C/svg%3E");
+        }
+
+        /* Segmented choices: orientation and day / night */
         .daynight-buttons {
             display: grid;
             grid-template-columns: repeat(3, 1fr);
-            gap: 10px;
+            gap: 4px;
             width: 100%;
+            box-sizing: border-box;
+            padding: 4px;
+            background-color: var(--surface-2);
+            border-radius: 12px;
         }
 
         .camera-view-buttons {
@@ -462,79 +623,187 @@
         }
 
         .daynight-btn {
-            background-color: rgba(255, 255, 255, 0.12);
-            color: #fff;
-            border: 2px solid rgba(255, 255, 255, 0.25);
-            border-radius: 10px;
-            cursor: pointer;
-            font-family: 'Roboto', sans-serif;
-            transition: all 0.2s ease;
-            -webkit-tap-highlight-color: transparent;
+            min-height: 44px;
+            box-sizing: border-box;
             display: flex;
-            flex-direction: column;
             align-items: center;
             justify-content: center;
-            gap: 6px;
-            padding: 14px 6px;
+            gap: 8px;
+            padding: 0 8px;
+            background-color: transparent;
+            color: var(--ink);
+            border: 0;
+            border-radius: 9px;
+            font-family: var(--font);
+            font-size: 14px;
+            font-weight: 400;
+            cursor: pointer;
+            transition: background-color 0.14s ease-out;
+            -webkit-tap-highlight-color: transparent;
             touch-action: manipulation;
             user-select: none;
         }
 
-        .daynight-btn .dn-icon {
-            font-size: 26px;
-            line-height: 1;
-        }
-
-        .daynight-btn .dn-label {
-            font-size: 12px;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            opacity: 0.85;
+        .daynight-btn:hover {
+            background-color: var(--bubble);
         }
 
         .daynight-btn:active {
-            transform: scale(0.94);
+            transform: scale(0.98);
         }
 
-        .daynight-btn.active {
-            background-color: rgba(76, 175, 80, 0.28);
-            border-color: #4CAF50;
+        .daynight-btn.active,
+        .daynight-btn.active:hover {
+            background-color: var(--active-piece);
+            box-shadow: var(--shadow-card);
+            font-weight: 600;
         }
 
-        .daynight-btn.active .dn-label {
-            opacity: 1;
-            color: #4CAF50;
-            font-weight: bold;
+        .daynight-btn.active .dn-icon {
+            color: var(--accent);
+        }
+
+        #view-normal .dn-icon {
+            --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5'/%3E%3Cpath d='M5 12l7-7 7 7'/%3E%3C/svg%3E");
+        }
+
+        #view-upside-down .dn-icon {
+            --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 3v6h-6'/%3E%3Cpath d='M21 12a9 9 0 1 1-3-6.7L21 9'/%3E%3C/svg%3E");
+        }
+
+        #dn-auto .dn-icon {
+            --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 3a9 9 0 0 1 0 18z' fill='black'/%3E%3C/svg%3E");
+        }
+
+        #dn-day .dn-icon {
+            --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4'/%3E%3C/svg%3E");
+        }
+
+        #dn-night .dn-icon {
+            --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'/%3E%3C/svg%3E");
         }
 
         .daynight-hint {
-            font-size: 12px;
+            width: 100%;
+            font-size: 13px;
+            color: var(--muted);
+            text-align: left;
+            margin-top: 4px;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            * {
+                transition: none !important;
+            }
+
+            .top-action:active,
+            .servo-btn:active,
+            .reset-btn:active,
+            .daynight-btn:active {
+                transform: none;
+            }
+        }
+
+        /* Fullscreen: the picture takes the whole screen and the buttons float over it. */
+        body.is-fullscreen #app-bar {
+            display: none;
+        }
+
+        /* The title stays, centred under the button row so it never meets the status or
+           a button. A phone's own fullscreen shows the picture alone, as before. */
+        html:not(.title-hidden) body.is-fullscreen:not(.mobile-fullscreen) #app-bar {
+            position: fixed;
+            z-index: 11;
+            top: calc(max(10px, env(safe-area-inset-top)) + 52px);
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: center;
+            width: auto;
+            padding: 0;
+            background: none;
+            border: 0;
+            pointer-events: none;
+        }
+
+        body.is-fullscreen #stream-title {
+            max-width: calc(100% - 24px);
+            height: 32px;
+            padding: 0 14px;
+            background-color: var(--scrim);
             color: #fff;
-            opacity: 0.7;
-            text-align: center;
-            margin-top: 10px;
+            border-radius: 999px;
+            font-size: 16px;
+            line-height: 32px;
         }
 
-        .camera-unavailable {
+        /* Wide enough for the status, the title and the buttons in one row: a desktop
+           window, or a landscape phone with its short status and icon buttons. */
+        @media (min-width: 1100px), (min-width: 640px) and (max-height: 479px),
+               (min-width: 640px) and (max-height: 500px) and (pointer: coarse) {
+            html:not(.title-hidden) body.is-fullscreen:not(.mobile-fullscreen) #app-bar {
+                top: calc(max(10px, env(safe-area-inset-top)) + 6px);
+            }
+
+            body.is-fullscreen #stream-title {
+                max-width: 200px;
+            }
+        }
+
+        @media (min-width: 1100px) {
+            body.is-fullscreen #stream-title {
+                max-width: 340px;
+            }
+        }
+
+        body.is-fullscreen #video-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            width: auto;
+            aspect-ratio: auto;
+            margin: 0;
+            border-radius: 0;
+            box-shadow: none;
+            background-color: #000;
+            z-index: 1;
+        }
+
+        body.is-fullscreen #video-feed {
+            object-fit: contain;
+        }
+
+        body.is-fullscreen #stream-status {
+            top: calc(max(10px, env(safe-area-inset-top)) + 6px);
+            left: max(12px, env(safe-area-inset-left));
+        }
+
+        body.is-fullscreen #top-actions {
+            position: fixed;
+            top: max(10px, env(safe-area-inset-top));
+            right: max(10px, env(safe-area-inset-right));
+            width: auto;
+            height: auto;
+            margin: 0;
+            padding: 0;
+            z-index: 11;
+            flex-wrap: nowrap;
+        }
+
+        body.is-fullscreen .top-action {
+            background-color: var(--scrim);
+            border-color: transparent;
             color: #fff;
-            font-family: 'Roboto', sans-serif;
-            text-align: center;
-            font-size: 24px;
-            background-color: rgba(255, 0, 0, 0.3);
-            padding: 40px;
-            border-radius: 12px;
-            border: 2px solid rgba(255, 0, 0, 0.6);
-            max-width: 500px;
         }
 
-        .camera-unavailable h2 {
-            font-size: 48px;
-            margin: 0 0 20px 0;
+        body.is-fullscreen .top-action:hover {
+            background-color: var(--scrim-hover);
         }
 
-        .camera-unavailable p {
-            margin: 10px 0;
-            font-size: 18px;
+        body.is-fullscreen *:focus-visible {
+            outline-color: #fff;
         }
 
         body:fullscreen #fullscreen-btn,
@@ -561,7 +830,6 @@
             z-index: 9999;
         }
 
-        body.mobile-fullscreen h1,
         body.mobile-fullscreen #temp,
         body.mobile-fullscreen #stream-status,
         body.mobile-fullscreen #top-actions,
@@ -603,35 +871,27 @@
                 grid-template-columns: repeat(2, 50px);
                 grid-template-rows: 50px;
             }
-
-            #top-actions {
-                top: 12px;
-                right: 12px;
-                max-width: calc(100vw - 24px);
-            }
-
-            .top-action {
-                min-height: 44px;
-                padding: 0 10px;
-                font-size: 13px;
-            }
         }
 
-        /* Phones: portrait by width; landscape by height, but only with a
-           touch (coarse) pointer so short desktop windows stay desktop. */
-        @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
+        /* Compact pieces: the short status and temperature text and four 44px
+           icon buttons. Portrait phones by width; a landscape phone (touch) by
+           height; and any window under 480px tall, where the picture is too
+           narrow for the text forms. */
+        @media (max-width: 640px), (max-height: 479px), (max-height: 500px) and (pointer: coarse) {
+            :root {
+                --actions-w: 200px;
+            }
+
+            #stream-title {
+                font-size: 24px;
+            }
+
             #stream-status {
-                top: calc(max(10px, env(safe-area-inset-top)) + 6px);
-                left: max(10px, env(safe-area-inset-left));
+                top: 8px;
+                left: 8px;
                 height: 32px;
-                box-sizing: border-box;
-                display: inline-flex;
-                align-items: center;
-                gap: 6px;
-                padding: 0 10px;
-                border-radius: 16px;
+                padding: 0 12px;
                 font-size: 13px;
-                white-space: nowrap;
             }
 
             .status-full,
@@ -651,24 +911,18 @@
             }
 
             #top-actions {
-                top: max(10px, env(safe-area-inset-top));
-                right: max(10px, env(safe-area-inset-right));
-                gap: 6px;
+                gap: 8px;
                 flex-wrap: nowrap;
-                max-width: none;
             }
 
             #top-actions .top-action,
             #top-actions #settings-btn,
             #top-actions #fullscreen-btn {
-                box-sizing: border-box;
                 width: 44px;
                 min-width: 44px;
                 height: 44px;
-                min-height: 44px;
                 padding: 0;
                 font-size: 20px;
-                border-radius: 10px;
             }
 
             #top-actions #settings-btn {
@@ -689,109 +943,45 @@
                 mask: var(--icon) center / contain no-repeat;
             }
 
-            #top-actions a[data-icon="home"] {
-                --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'/%3E%3C/svg%3E");
-            }
-
-            #top-actions a[data-icon="logout"] {
-                --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'/%3E%3Cpath d='M16 17l5-5-5-5'/%3E%3Cpath d='M21 12H9'/%3E%3C/svg%3E");
-            }
-
-            #stream-title {
-                top: calc(max(10px, env(safe-area-inset-top)) + 52px);
-                margin: 0;
-                /* Centred, so clear the wider of the two side insets on both sides. */
-                max-width: calc(100vw - 24px - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right)));
-                font-size: 20px;
-                line-height: 1.25;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
+            body.is-fullscreen #stream-status {
+                top: calc(max(10px, env(safe-area-inset-top)) + 6px);
             }
 
             #temp {
-                bottom: max(10px, env(safe-area-inset-bottom));
-                max-width: calc(100vw - 20px - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right)));
-                box-sizing: border-box;
-                padding: 6px 12px;
-                border-radius: 16px;
-                background-color: rgba(0, 0, 0, 0.55);
+                bottom: 8px;
+                padding: 4px 12px;
                 font-size: 13px;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
             }
+        }
 
-            #servo-controls-modal {
-                box-sizing: border-box;
-                padding: env(safe-area-inset-top) env(safe-area-inset-right)
-                         env(safe-area-inset-bottom) env(safe-area-inset-left);
-            }
-
+        /* Phones: the settings dialog packs tighter. Portrait by width;
+           landscape by height with a touch (coarse) pointer only. */
+        @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
             #servo-controls {
-                position: relative;
-                box-sizing: border-box;
-                width: calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right));
-                max-height: calc(100vh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-                max-height: calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-                padding: 12px;
-                gap: 10px;
-                border-radius: 14px;
-            }
-
-            .modal-header {
-                min-height: 44px;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                margin: 0;
-                padding: 0 44px;
-                font-size: 18px;
-            }
-
-            #servo-controls .close-modal {
-                position: absolute;
-                top: 12px;
-                right: 8px;
-                font-size: 30px;
-            }
-
-            .servo-panel {
-                padding: 10px 12px;
-                gap: 6px;
-            }
-
-            .servo-label {
-                margin-bottom: 2px;
-                font-size: 12px;
-            }
-
-            .servo-value {
-                font-size: 15px;
-            }
-
-            .daynight-buttons {
+                padding: 12px 16px 16px;
                 gap: 8px;
             }
 
-            .daynight-btn {
-                flex-direction: row;
-                gap: 6px;
-                min-height: 44px;
-                padding: 0 6px;
+            .close-modal {
+                top: 8px;
+                right: 8px;
             }
 
-            .daynight-btn .dn-icon {
+            .modal-header {
                 font-size: 18px;
             }
 
-            .daynight-btn .dn-label {
-                font-size: 11px;
+            .servo-label {
+                margin-bottom: 0;
+            }
+
+            .servo-panel {
+                gap: 6px;
             }
 
             .daynight-hint {
-                margin-top: 2px;
-                font-size: 11px;
+                margin-top: 0;
+                font-size: 12px;
             }
 
             .servo-axes {
@@ -825,8 +1015,6 @@
 
             #btn-reset {
                 margin-top: 4px;
-                min-height: 44px;
-                padding: 0 12px;
             }
 
             .controls-hint {
@@ -843,16 +1031,142 @@
                 margin-top: 0 !important;
             }
         }
+
+        /* Layout 2, overlay (a window wider than it is tall): the picture is the
+           largest 4:3 box in the window, centred, with no bar and no padding. The
+           title, status, buttons and temperature sit inside its corners as small
+           dark translucent pieces. The containers span nothing, so a drag on the
+           free picture area still reaches the picture. */
+        @media not all and (max-aspect-ratio: 1/1) {
+            :root {
+                --pw: min(100vw, calc(var(--vh) * 4 / 3));
+                --px: calc((100vw - var(--pw)) / 2);
+                --py: calc((var(--vh) - var(--pw) * 3 / 4) / 2);
+                --edge-t: max(12px, env(safe-area-inset-top));
+                --edge-r: max(12px, env(safe-area-inset-right));
+                --edge-b: max(12px, env(safe-area-inset-bottom));
+                --edge-l: max(12px, env(safe-area-inset-left));
+                --status-top: calc(var(--edge-t) + 40px);
+            }
+
+            .title-hidden {
+                --status-top: var(--edge-t);
+            }
+
+            #page {
+                display: grid;
+                place-items: center;
+                height: var(--vh);
+                min-height: 0;
+                overflow: hidden;
+            }
+
+            .title-hidden #page {
+                padding-top: 0;
+            }
+
+            #video-container {
+                grid-area: 1 / 1;
+                width: var(--pw);
+            }
+
+            #video-container.no-camera {
+                aspect-ratio: 4 / 3;
+                min-height: 0;
+                padding: calc(var(--status-top) + 40px) 12px calc(var(--edge-b) + 36px);
+            }
+
+            #app-bar {
+                position: absolute;
+                z-index: 12;
+                top: calc(var(--py) + var(--edge-t));
+                left: calc(var(--px) + var(--edge-l));
+                width: auto;
+                padding: 0;
+                background: none;
+                border: 0;
+                pointer-events: none;
+            }
+
+            #stream-title {
+                max-width: calc(var(--pw) - var(--edge-l) - var(--edge-r) - var(--actions-w) - 8px);
+                height: 32px;
+                padding: 0 14px;
+                background-color: var(--scrim);
+                color: #fff;
+                border-radius: 999px;
+                font-size: 16px;
+                line-height: 32px;
+            }
+
+            #stream-status {
+                top: var(--status-top);
+                left: var(--edge-l);
+            }
+
+            /* Not in fullscreen: the picture is the window there and keeps its own spacing. */
+            body:not(.is-fullscreen) #temp {
+                bottom: var(--edge-b);
+            }
+
+            #top-actions {
+                position: absolute;
+                z-index: 12;
+                top: calc(var(--py) + var(--edge-t));
+                right: calc(var(--px) + var(--edge-r));
+                width: auto;
+                padding: 0;
+                pointer-events: none;
+            }
+
+            #top-actions > * {
+                pointer-events: auto;
+            }
+
+            .top-action {
+                background-color: var(--scrim);
+                color: #fff;
+                border-color: transparent;
+            }
+
+            .top-action:hover {
+                background-color: var(--scrim-hover);
+            }
+
+            .top-action:focus-visible {
+                outline-color: #fff;
+            }
+        }
     </style>
 </head>
 
 <body>
-    <div id="video-container">
-        <h1 id="stream-title">{{ dog_name }} Stream</h1>
-        <div id="stream-status" hx-get="{{ url_for('stream_status') }}" hx-trigger="load, every 2s" hx-swap="innerHTML">
-            <span class="status-full">Checking status...</span><span class="status-short" aria-hidden="true">Checking…</span>
+    <div id="page">
+        <header id="app-bar">
+            <h1 id="stream-title" title="{{ dog_name }} Stream">{{ dog_name }} Stream</h1>
+        </header>
+
+        <div id="video-container"{% if not camera_available %} class="no-camera"{% endif %}>
+            <div id="stream-status" hx-get="{{ url_for('stream_status') }}" hx-trigger="load, every 2s" hx-swap="innerHTML">
+                <span class="status-full">Checking status...</span><span class="status-short" aria-hidden="true">Checking…</span>
+            </div>
+            {% if camera_available %}
+            <img id="video-feed" data-src="{{ url_for('video_feed') }}" alt="Live Dog Cam">
+            {% else %}
+            <div class="camera-unavailable">
+                <div class="camera-icon" aria-hidden="true"></div>
+                <p><strong>Camera Not Available</strong></p>
+                <p>Please check camera connection</p>
+                <p class="unavailable-note">Temperature sensor still available below</p>
+            </div>
+            {% endif %}
+
+            <div id="temp" hx-get="{{ url_for('temp') }}" hx-trigger="load, every 10s" hx-swap="innerHTML">
+                Loading temperature...
+            </div>
         </div>
-        <div id="top-actions" aria-label="Navigation">
+
+        <div id="top-actions" role="group" aria-label="Navigation">
             {% if home_url %}
             <a class="top-action" data-icon="home" href="{{ home_url }}">Home</a>
             {% endif %}
@@ -865,7 +1179,7 @@
 
         <div id="servo-controls-modal">
             <div id="servo-controls" role="dialog" aria-modal="true" aria-labelledby="servo-controls-title">
-                <div class="modal-header" id="servo-controls-title">⚙ Camera Controls</div>
+                <div class="modal-header" id="servo-controls-title">Camera Controls</div>
                 <button type="button" class="close-modal" aria-label="Close camera settings" onclick="toggleServoModal()">×</button>
 
                 {% if camera_available %}
@@ -876,10 +1190,10 @@
                     </div>
                     <div class="daynight-buttons camera-view-buttons">
                         <button id="view-normal" class="daynight-btn camera-view-btn" data-view="normal">
-                            <span class="dn-icon">⬆</span><span class="dn-label">Normal</span>
+                            <span class="dn-icon" aria-hidden="true"></span><span class="dn-label">Normal</span>
                         </button>
                         <button id="view-upside-down" class="daynight-btn camera-view-btn" data-view="upside_down">
-                            <span class="dn-icon">↻</span><span class="dn-label">Rotate 180°</span>
+                            <span class="dn-icon" aria-hidden="true"></span><span class="dn-label">Rotate 180°</span>
                         </button>
                     </div>
                     <div class="daynight-hint" id="camera-view-hint">The selected orientation is saved.</div>
@@ -894,13 +1208,13 @@
                     </div>
                     <div class="daynight-buttons">
                         <button id="dn-auto" class="daynight-btn" data-mode="auto" title="Auto: follow the light sensor">
-                            <span class="dn-icon">🔄</span><span class="dn-label">Auto</span>
+                            <span class="dn-icon" aria-hidden="true"></span><span class="dn-label">Auto</span>
                         </button>
                         <button id="dn-day" class="daynight-btn" data-mode="day" title="Force colour (day)">
-                            <span class="dn-icon">☀️</span><span class="dn-label">Light</span>
+                            <span class="dn-icon" aria-hidden="true"></span><span class="dn-label">Light</span>
                         </button>
                         <button id="dn-night" class="daynight-btn" data-mode="night" title="Force grayscale (night)">
-                            <span class="dn-icon">🌙</span><span class="dn-label">Dark</span>
+                            <span class="dn-icon" aria-hidden="true"></span><span class="dn-label">Dark</span>
                         </button>
                     </div>
                     <div class="daynight-hint" id="daynight-hint">Auto follows the room light.</div>
@@ -927,7 +1241,7 @@
                         </div>
                     </div>
 
-                    <button id="btn-reset" class="reset-btn" onclick="resetServos()">🏠 Home</button>
+                    <button id="btn-reset" class="reset-btn" onclick="resetServos()">Home</button>
 
                     <div class="controls-hint">
                         <div class="hint-keyboard"><strong>Keyboard:</strong> <span class="keyboard-hint">↑↓←→</span> or <span class="keyboard-hint">WASD</span></div>
@@ -943,21 +1257,6 @@
                     </label>
                 </div>
             </div>
-        </div>
-
-        {% if camera_available %}
-        <img id="video-feed" data-src="{{ url_for('video_feed') }}" alt="Live Dog Cam">
-        {% else %}
-        <div class="camera-unavailable">
-            <h2>📷</h2>
-            <p><strong>Camera Not Available</strong></p>
-            <p>Please check camera connection</p>
-            <p style="font-size: 14px; margin-top: 20px; opacity: 0.7;">Temperature sensor still available below</p>
-        </div>
-        {% endif %}
-
-        <div id="temp" hx-get="{{ url_for('temp') }}" hx-trigger="load, every 10s" hx-swap="innerHTML">
-            Loading temperature...
         </div>
     </div>
 
@@ -1045,6 +1344,7 @@
 
         function updateFullscreenButton() {
             fullscreenBtn.textContent = isFullscreen() ? '✕' : '⛶';
+            document.body.classList.toggle('is-fullscreen', isFullscreen());
         }
 
         function toggleServoModal() {
@@ -1133,6 +1433,10 @@
                 [/shutting/i, 'Stopping']
             ];
 
+            // The dot beside the word is drawn in CSS from this state (the emoji
+            // the server sends is hidden): green = live, red = an error.
+            const STATUS_STATE = [[/active/i, 'live'], [/not connected/i, 'off']];
+
             function span(className, text, hidden) {
                 const el = document.createElement('span');
                 el.className = className;
@@ -1146,6 +1450,7 @@
                 const match = text.match(/^(\S+)\s+(.+)$/);
                 if (!match || /[A-Za-z0-9]/.test(match[1])) return;
                 const full = match[2];
+                el.dataset.state = STATUS_STATE.find(([pattern]) => pattern.test(full))?.[1] || 'idle';
                 const short = (STATUS_SHORT.find(([pattern]) => pattern.test(full)) || [null, full])[1];
                 el.replaceChildren(span('status-dot', match[1], true), document.createTextNode(' '),
                                    span('status-full', full), span('status-short', short, true));
@@ -1156,7 +1461,7 @@
                 const match = text.match(/^Room Temp:\s*(-?[\d.]+)°C\s*\((-?[\d.]+)°F\)\s*\|\s*Humidity:\s*([\d.]+)%(.*)$/);
                 if (!match) return;
                 const cached = /cached/i.test(match[4]) ? ' (cached)' : '';
-                const short = `🌡️ ${Number(match[1]).toFixed(1)}°C (${Number(match[2]).toFixed(1)}°F) · 💧 ${Math.round(Number(match[3]))}%${cached}`;
+                const short = `${Number(match[1]).toFixed(1)}°C (${Number(match[2]).toFixed(1)}°F) · ${Math.round(Number(match[3]))}% humidity${cached}`;
                 el.replaceChildren(span('temp-full', text), span('temp-short', short, true));
             }
 
@@ -1398,7 +1703,7 @@
             try {
                 btn.disabled = true;
                 btn.style.opacity = '0.5';
-                btn.textContent = '⏳ Resetting';
+                btn.textContent = 'Resetting…';
 
                 const response = await fetch(routes.servoReset, {
                     method: 'POST',
@@ -1416,7 +1721,7 @@
             } finally {
                 btn.disabled = false;
                 btn.style.opacity = '1';
-                btn.textContent = '🏠 Home';
+                btn.textContent = 'Home';
 
             }
         }
@@ -1485,6 +1790,7 @@
                 const view = info.view || 'normal';
                 buttons.forEach(button => {
                     button.classList.toggle('active', button.dataset.view === view);
+                    button.setAttribute('aria-pressed', button.dataset.view === view ? 'true' : 'false');
                 });
                 if (statusEl) {
                     statusEl.textContent = view === 'upside_down' ? '180°' : 'Normal';
@@ -1539,12 +1845,15 @@
             const buttons = Array.from(document.querySelectorAll('#panel-daynight .daynight-btn'));
             if (!buttons.length) return;
 
-            const MODE_LABEL = { day: '☀️ Light', night: '🌙 Dark' };
+            const MODE_LABEL = { day: 'Light', night: 'Dark' };
 
             function render(info) {
                 // info: { override: auto|day|night, mode: day|night, lux: number|null }
                 const override = info.override || 'auto';
-                buttons.forEach(b => b.classList.toggle('active', b.dataset.mode === override));
+                buttons.forEach(b => {
+                    b.classList.toggle('active', b.dataset.mode === override);
+                    b.setAttribute('aria-pressed', b.dataset.mode === override ? 'true' : 'false');
+                });
                 if (statusEl) {
                     const active = MODE_LABEL[info.mode] || info.mode || '--';
                     statusEl.textContent = active;

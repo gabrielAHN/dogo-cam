@@ -3,142 +3,213 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0a0c0f" media="(prefers-color-scheme: dark)">
     <title>Login - Dog Cam</title>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap">
     <style>
+        :root {
+            color-scheme: light dark;
+            --paper: #f2f2f7;
+            --surface: #ffffff;
+            --surface-2: #eef1f5;
+            --ink: #111317;
+            --muted: #55595f;
+            --line: #d3d7de;
+            --accent: #0a60d0;
+            --accent-fill: #0a60d0;
+            --accent-fill-hover: #0956bf;
+            --off: #c2121a;
+            --off-soft: #fdecec;
+            --shadow-card: 0 1px 2px rgba(17, 19, 23, 0.05);
+            --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --paper: #0a0c0f;
+                --surface: #16191f;
+                --surface-2: #1f242c;
+                --ink: #f1f3f6;
+                --muted: #a9adb3;
+                --line: #363d48;
+                --accent: #4c9aff;
+                --off: #ff8593;
+                --off-soft: #321719;
+                --shadow-card: none;
+            }
+        }
+
         * {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
         }
 
+        *:focus-visible {
+            outline: 2px solid var(--accent);
+            outline-offset: 2px;
+        }
+
         body {
-            font-family: 'Roboto', sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: var(--font);
+            font-size: 16px;
+            line-height: 1.45;
+            background-color: var(--paper);
+            color: var(--ink);
             min-height: 100vh;
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 20px;
+            padding: 16px;
+            -webkit-text-size-adjust: 100%;
         }
 
         .login-container {
-            background: white;
-            border-radius: 20px;
-            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
-            padding: 50px 40px;
-            max-width: 400px;
+            background-color: var(--surface);
+            border-radius: 22px;
+            box-shadow: var(--shadow-card);
+            padding: 32px 24px;
+            max-width: 420px;
             width: 100%;
         }
 
         .login-header {
             text-align: center;
-            margin-bottom: 40px;
+            margin-bottom: 24px;
         }
 
         .login-header h1 {
-            color: #333;
-            font-size: 32px;
-            margin-bottom: 10px;
+            color: var(--ink);
+            font-size: 28px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            line-height: 1.2;
+            margin-bottom: 8px;
         }
 
         .login-header p {
-            color: #666;
-            font-size: 16px;
+            color: var(--muted);
+            font-size: 15px;
         }
 
         .login-icon {
-            font-size: 64px;
-            margin-bottom: 20px;
+            display: block;
+            width: 40px;
+            height: 40px;
+            margin: 0 auto 16px;
+            color: var(--accent);
         }
 
         .form-group {
-            margin-bottom: 25px;
+            margin-bottom: 16px;
         }
 
         .form-group label {
             display: block;
-            color: #333;
-            font-weight: 500;
+            color: var(--ink);
+            font-weight: 600;
             margin-bottom: 8px;
-            font-size: 14px;
+            font-size: 15px;
         }
 
         .form-group input {
             width: 100%;
-            padding: 15px;
-            border: 2px solid #e0e0e0;
-            border-radius: 10px;
+            min-height: 44px;
+            padding: 10px 12px;
+            background-color: var(--surface-2);
+            color: var(--ink);
+            border: 1px solid var(--line);
+            border-radius: 12px;
             font-size: 16px;
-            transition: all 0.3s;
-            font-family: 'Roboto', sans-serif;
+            font-family: var(--font);
+            transition: background-color 0.14s ease-out, border-color 0.14s ease-out;
         }
 
-        .form-group input:focus {
-            outline: none;
-            border-color: #667eea;
-            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        .form-group input::placeholder {
+            color: var(--muted);
+        }
+
+        .form-group input:focus-visible {
+            outline: 2px solid var(--accent);
+            outline-offset: 2px;
+            border-color: var(--accent);
         }
 
         .login-button {
             width: 100%;
-            padding: 16px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
+            min-height: 44px;
+            padding: 10px 16px;
+            background-color: var(--accent-fill);
+            color: #ffffff;
             border: none;
-            border-radius: 10px;
-            font-size: 18px;
-            font-weight: 700;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 600;
             cursor: pointer;
-            transition: transform 0.2s, box-shadow 0.2s;
-            font-family: 'Roboto', sans-serif;
+            transition: background-color 0.14s ease-out;
+            font-family: var(--font);
         }
 
         .login-button:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+            background-color: var(--accent-fill-hover);
         }
 
         .login-button:active {
-            transform: translateY(0);
+            transform: scale(0.98);
         }
 
         .error-message {
-            background: #fee;
-            color: #c33;
+            background-color: var(--off-soft);
+            color: var(--off);
             padding: 12px;
-            border-radius: 8px;
-            margin-bottom: 20px;
-            border-left: 4px solid #c33;
-            font-size: 14px;
+            border-radius: 12px;
+            margin-bottom: 16px;
+            font-size: 15px;
+            font-weight: 600;
         }
 
+        /* The whole row is one target: the label stretches over the checkbox's
+           column too, and the checkbox sits above it so it still toggles itself. */
         .remember-me {
+            position: relative;
             display: flex;
             align-items: center;
-            margin-bottom: 25px;
+            min-height: 44px;
+            margin-bottom: 16px;
         }
 
         .remember-me input[type="checkbox"] {
-            width: 18px;
-            height: 18px;
-            margin-right: 10px;
+            position: relative;
+            z-index: 1;
+            flex: none;
+            width: 20px;
+            height: 20px;
+            margin: 0 12px 0 0;
+            accent-color: var(--accent-fill);
             cursor: pointer;
         }
 
         .remember-me label {
-            color: #666;
-            font-size: 14px;
+            flex: 1;
+            align-self: stretch;
+            display: flex;
+            align-items: center;
+            min-height: 44px;
+            margin-left: -32px;
+            padding-left: 32px;
+            color: var(--muted);
+            font-size: 15px;
             cursor: pointer;
         }
 
-        @media (max-width: 480px) {
-            .login-container {
-                padding: 40px 30px;
+        @media (prefers-reduced-motion: reduce) {
+            * {
+                transition: none !important;
             }
 
-            .login-header h1 {
-                font-size: 28px;
+            .login-button:active {
+                transform: none;
             }
         }
     </style>
@@ -146,13 +217,13 @@
 <body>
     <div class="login-container">
         <div class="login-header">
-            <div class="login-icon">🐶</div>
+            <svg class="login-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="3"/></svg>
             <h1>Dog Cam Login</h1>
             <p>Enter your credentials to continue</p>
         </div>
 
         {% if error %}
-        <div class="error-message">
+        <div class="error-message" role="alert">
             {{ error }}
         </div>
         {% endif %}
