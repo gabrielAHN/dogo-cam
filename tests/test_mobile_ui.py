@@ -7,8 +7,9 @@ Playwright's build) and WebKit when they can launch, e.g.:
     uv run --no-project --with flask --with python-dotenv --with playwright \
         python -m unittest tests.test_mobile_ui -v
 
-Phone rule set: one row of 44px icon-only buttons (Home, Logout, settings,
-fullscreen) next to a compact status pill, the title on one line under it, and
+Phone rule set: the title on one line in the header bar, the picture in a
+rounded card with a compact status pill and the temperature over it, one row of
+44px icon-only buttons (Home, Logout, settings, fullscreen) under the card, and
 a settings sheet that fits a 393x852 phone without scrolling. Desktop keeps
 its text buttons.
 """
@@ -177,6 +178,7 @@ MEASURE = r"""
     if (ox > 0.5 && oy > 0.5) overlaps.push(named(overlay[i]) + ' X ' + named(overlay[j]));
   }
   const h1 = document.querySelector('h1');
+  const card = document.getElementById('video-container');
   const status = document.getElementById('stream-status');
   const temp = document.getElementById('temp');
   const visibleSpans = (n) => [...n.querySelectorAll('span')].filter(s => shown(s) && r(s).width > 1);
@@ -185,6 +187,8 @@ MEASURE = r"""
   const tempText = visibleSpans(temp)[0] || temp;
   return {
     actions: actions.map(n => ({name: named(n), ...box(n)})),
+    card: {...box(card), radius: getComputedStyle(card).borderTopLeftRadius,
+           overflow: getComputedStyle(card).overflow},
     status: {...box(status), text: visibleText(status)},
     h1: shown(h1) ? {...box(h1), lines: lines(h1)} : null,
     temp: {...box(temp), text: visibleText(temp), lines: lines(tempText)},
@@ -307,8 +311,18 @@ class MobileLayoutBrowserTest(unittest.TestCase):
                             self.assertLessEqual(action["right"], width, action)
                         sizes = {(round(a["w"]), round(a["h"])) for a in m["actions"]}
                         self.assertEqual(sizes, {(44, 44)}, f"top buttons differ in size: {m['actions']}")
-                        mids = [a["mid"] for a in m["actions"]] + [m["status"]["mid"]]
-                        self.assertLess(max(mids) - min(mids), 6, f"top bar is not one row: {m}")
+                        mids = [a["mid"] for a in m["actions"]]
+                        self.assertLess(max(mids) - min(mids), 6, f"buttons are not one row: {m}")
+                        # The buttons sit under the picture card; the status
+                        # pill and the temperature sit on it.
+                        card = m["card"]
+                        for action in m["actions"]:
+                            self.assertGreaterEqual(action["y"], card["bottom"], f"{action['name']} is not under the card")
+                        for name in ("status", "temp"):
+                            part = m[name]
+                            self.assertTrue(card["x"] <= part["x"] and part["right"] <= card["right"]
+                                            and card["y"] <= part["y"] and part["bottom"] <= card["bottom"],
+                                            f"{name} is not inside the card: {m}")
                         icons = page.evaluate("""() => [...document.querySelectorAll('#top-actions a')].map(a => {
                             const before = getComputedStyle(a, '::before');
                             return (before.maskImage && before.maskImage !== 'none' ? before.maskImage
