@@ -46,14 +46,24 @@
             --dot-off: #ff8593;
             --dot-idle: rgba(255, 255, 255, 0.75);
             --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-            --gutter: 16px;
+            --vh: 100vh;
+            /* Page padding around the card, and the header bar's height. */
+            --gutter: 8px;
+            --pad-y: 8px;
+            --bar: 56px;
             --pad: max(var(--gutter), env(safe-area-inset-left), env(safe-area-inset-right));
-            /* One column for the title, the picture card and its buttons: as wide
-               as 1120px, and short enough to fit the window at 4:3 unless that
-               would make the card narrower than --col-min (then the page scrolls). */
-            --col-min: 480px;
-            --col: min(100% - 2 * var(--pad), 1120px, max(var(--col-min), (100vh - 160px) * 4 / 3));
-            --col: min(100% - 2 * var(--pad), 1120px, max(var(--col-min), (100dvh - 160px) * 4 / 3));
+            /* Room the buttons take at the right of the header bar (wide screens). */
+            --actions-w: 300px;
+            /* One column for the title, the picture card and its buttons. Stacked
+               (phones in portrait): as wide as 1120px, and short enough to fit
+               the window at 4:3. */
+            --col: min(100% - 2 * var(--pad), 1120px, max(240px, (var(--vh) - 160px) * 4 / 3));
+        }
+
+        @supports (height: 100dvh) {
+            :root {
+                --vh: 100dvh;
+            }
         }
 
         @media (prefers-color-scheme: dark) {
@@ -76,9 +86,27 @@
             }
         }
 
-        @media (min-width: 701px) {
+        @media (min-width: 641px) {
             :root {
-                --gutter: 24px;
+                --gutter: 16px;
+                --pad-y: 16px;
+            }
+        }
+
+        /* Wide screens and landscape phones: the buttons move into the header bar
+           and the card takes all the height that is left (4:3, as the stream). */
+        @media (min-width: 768px), (orientation: landscape) and (max-height: 500px) {
+            :root {
+                --card-h: calc(var(--vh) - var(--bar) - 2 * var(--pad-y) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+                --col: min(100% - 2 * var(--pad), max(240px, var(--card-h) * 4 / 3));
+            }
+        }
+
+        @media (orientation: landscape) and (max-height: 500px) {
+            :root {
+                --gutter: 8px;
+                --pad-y: 8px;
+                --bar: 48px;
             }
         }
 
@@ -101,6 +129,8 @@
         }
 
         #page {
+            position: relative;
+            box-sizing: border-box;
             min-height: 100vh;
             min-height: 100dvh;
             display: flex;
@@ -117,20 +147,23 @@
             padding-top: env(safe-area-inset-top);
         }
 
+        /* Without the title a portrait phone has no header at all; wide screens
+           keep it for the buttons (see the wide-screen block below). */
         .title-hidden #app-bar {
             display: none;
         }
 
         #stream-title {
+            box-sizing: border-box;
             width: var(--col);
             max-width: calc(100vw - 2 * max(var(--gutter), env(safe-area-inset-left), env(safe-area-inset-right)));
-            height: 56px;
+            height: calc(var(--bar) - 1px);
             margin: 0 auto;
             color: var(--ink);
             font-size: 28px;
             font-weight: 700;
             letter-spacing: -0.02em;
-            line-height: 56px;
+            line-height: calc(var(--bar) - 1px);
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
@@ -141,7 +174,7 @@
             position: relative;
             width: var(--col);
             aspect-ratio: 4 / 3;
-            margin: 16px auto 0;
+            margin: var(--pad-y) auto 0;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -272,8 +305,8 @@
         /* Buttons under the card */
         #top-actions {
             width: var(--col);
-            margin: 16px auto 0;
-            padding-bottom: max(16px, env(safe-area-inset-bottom));
+            margin: var(--pad-y) auto 0;
+            padding-bottom: max(var(--pad-y), env(safe-area-inset-bottom));
             display: flex;
             align-items: center;
             flex-wrap: wrap;
@@ -287,9 +320,9 @@
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            background-color: var(--surface-2);
+            background-color: var(--surface);
             color: var(--ink);
-            border: 0;
+            border: 1px solid var(--line);
             border-radius: 12px;
             padding: 0 16px;
             font-family: var(--font);
@@ -303,7 +336,7 @@
         }
 
         .top-action:hover {
-            background-color: var(--bubble);
+            background-color: var(--surface-2);
         }
 
         .top-action:active {
@@ -328,6 +361,51 @@
 
         a.top-action[data-icon="logout"] {
             --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'/%3E%3Cpath d='M16 17l5-5-5-5'/%3E%3Cpath d='M21 12H9'/%3E%3C/svg%3E");
+        }
+
+        /* Wide screens and landscape phones: the one set of buttons sits at the
+           right of the header bar, in line with the title. It stays last in the
+           DOM, so the keyboard order does not change. */
+        @media (min-width: 768px), (orientation: landscape) and (max-height: 500px) {
+            #app-bar {
+                height: calc(var(--bar) + env(safe-area-inset-top));
+            }
+
+            .title-hidden #app-bar {
+                display: block;
+            }
+
+            .title-hidden #stream-title {
+                display: none;
+            }
+
+            #stream-title {
+                padding-right: var(--actions-w);
+            }
+
+            #page {
+                padding-bottom: calc(var(--pad-y) + env(safe-area-inset-bottom));
+            }
+
+            #top-actions {
+                position: absolute;
+                top: env(safe-area-inset-top);
+                right: calc((100% - var(--col)) / 2);
+                width: auto;
+                height: calc(var(--bar) - 1px);
+                margin: 0;
+                padding: 0;
+                flex-wrap: nowrap;
+            }
+
+            .top-action {
+                background-color: var(--surface-2);
+                border-color: transparent;
+            }
+
+            .top-action:hover {
+                background-color: var(--bubble);
+            }
         }
 
         /* Settings dialog */
@@ -729,6 +807,7 @@
             top: max(10px, env(safe-area-inset-top));
             right: max(10px, env(safe-area-inset-right));
             width: auto;
+            height: auto;
             margin: 0;
             padding: 0;
             z-index: 11;
@@ -737,6 +816,7 @@
 
         body.is-fullscreen .top-action {
             background-color: var(--scrim);
+            border-color: transparent;
             color: #fff;
         }
 
@@ -819,7 +899,7 @@
            touch (coarse) pointer so short desktop windows stay desktop. */
         @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
             :root {
-                --col-min: 240px;
+                --actions-w: 212px;
             }
 
             #stream-title {
@@ -1009,7 +1089,7 @@
 
         <div id="servo-controls-modal">
             <div id="servo-controls" role="dialog" aria-modal="true" aria-labelledby="servo-controls-title">
-                <div class="modal-header" id="servo-controls-title">⚙ Camera Controls</div>
+                <div class="modal-header" id="servo-controls-title">Camera Controls</div>
                 <button type="button" class="close-modal" aria-label="Close camera settings" onclick="toggleServoModal()">×</button>
 
                 {% if camera_available %}
