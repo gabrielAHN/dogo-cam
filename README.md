@@ -131,7 +131,7 @@ All image tuning (`CAM_*`), day/night switching and digital zoom are **ISP‑sid
 | `/camera/zoom` | GET / POST | read / set digital zoom `{"zoom":2.0}` or `{"step":0.5}` |
 | `/snapshot` | GET | fresh frame as a still JPEG (temporarily starts an idle camera) |
 
-**In the web UI**, the ⚙ settings button opens Camera Controls. The **Camera orientation** row switches between **Normal** and **Rotate 180°**, restarts the camera pipeline to apply the transform, and persists the choice across service restarts and reboots. The **Day / Night** row provides **🔄 Auto** (follow the light sensor, the default), **☀️ Light** (force colour), and **🌙 Dark** (force grayscale). Camera-control permission (`DOGCAM_CONTROL_GROUPS`) is required to change either setting; everyone else sees them read-only.
+**In the web UI**, the ⚙ settings button opens Camera Controls. The **Camera orientation** row switches between **Normal** and **Rotate 180°**, restarts the camera pipeline to apply the transform, and persists the choice across service restarts and reboots. The **Day / Night** row provides **Auto** (follow the light sensor, the default), **Light** (force colour), and **Dark** (force grayscale). Camera-control permission (`DOGCAM_CONTROL_GROUPS`) is required to change either setting; everyone else sees them read-only.
 
 The **Show title** switch at the bottom of Camera Controls hides or shows the "<name> Stream" title. It needs no permission and is remembered per device (browser `localStorage`), so hiding it on a phone leaves other screens unchanged.
 

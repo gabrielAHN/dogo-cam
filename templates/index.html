@@ -48,10 +48,12 @@
             --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
             --gutter: 16px;
             --pad: max(var(--gutter), env(safe-area-inset-left), env(safe-area-inset-right));
-            /* One column for the title, the picture card and its buttons:
-               as wide as 1120px, never taller than the window allows at 4:3. */
-            --col: min(100% - 2 * var(--pad), 1120px, max(240px, (100vh - 160px) * 4 / 3));
-            --col: min(100% - 2 * var(--pad), 1120px, max(240px, (100dvh - 160px) * 4 / 3));
+            /* One column for the title, the picture card and its buttons: as wide
+               as 1120px, and short enough to fit the window at 4:3 unless that
+               would make the card narrower than --col-min (then the page scrolls). */
+            --col-min: 480px;
+            --col: min(100% - 2 * var(--pad), 1120px, max(var(--col-min), (100vh - 160px) * 4 / 3));
+            --col: min(100% - 2 * var(--pad), 1120px, max(var(--col-min), (100dvh - 160px) * 4 / 3));
         }
 
         @media (prefers-color-scheme: dark) {
@@ -150,6 +152,12 @@
             overflow: hidden;
             touch-action: none;
             user-select: none;
+        }
+
+        #video-container.no-camera {
+            aspect-ratio: auto;
+            min-height: 220px;
+            padding: 56px 12px 52px;
         }
 
         #video-feed {
@@ -810,6 +818,10 @@
         /* Phones: portrait by width; landscape by height, but only with a
            touch (coarse) pointer so short desktop windows stay desktop. */
         @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
+            :root {
+                --col-min: 240px;
+            }
+
             #stream-title {
                 font-size: 24px;
             }
@@ -964,7 +976,7 @@
             <h1 id="stream-title" title="{{ dog_name }} Stream">{{ dog_name }} Stream</h1>
         </header>
 
-        <div id="video-container">
+        <div id="video-container"{% if not camera_available %} class="no-camera"{% endif %}>
             <div id="stream-status" hx-get="{{ url_for('stream_status') }}" hx-trigger="load, every 2s" hx-swap="innerHTML">
                 <span class="status-full">Checking status...</span><span class="status-short" aria-hidden="true">Checking…</span>
             </div>
