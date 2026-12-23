@@ -9,9 +9,9 @@ Playwright's build) and WebKit when they can launch, e.g.:
 
 Phone rule set: the title on one line in the header bar, the picture in a
 rounded card with a compact status pill and the temperature over it, one row of
-44px icon-only buttons (Home, Logout, settings, fullscreen) under the card, and
-a settings sheet that fits a 393x852 phone without scrolling. Desktop keeps
-its text buttons.
+44px icon-only buttons (Home, Logout, settings, fullscreen) under the card (in
+the header bar on a landscape phone), and a settings sheet that fits a 393x852
+phone without scrolling. Desktop keeps its text buttons.
 """
 
 import contextlib
@@ -170,9 +170,14 @@ MEASURE = r"""
   const actions = [...document.querySelectorAll('#top-actions > a, #top-actions > button')].filter(shown);
   const overlay = [document.querySelector('h1'), document.getElementById('stream-status'),
                    ...actions, document.getElementById('temp')].filter(shown);
+  // The title keeps room for the buttons at its right (padding), so only its
+  // text area counts when looking for overlap.
+  const area = (n) => { const b = r(n);
+      return n.tagName === 'H1' ? {left: b.left, top: b.top, bottom: b.bottom,
+                                    right: b.right - parseFloat(getComputedStyle(n).paddingRight)} : b; };
   const overlaps = [];
   for (let i = 0; i < overlay.length; i++) for (let j = i + 1; j < overlay.length; j++) {
-    const a = r(overlay[i]), b = r(overlay[j]);
+    const a = area(overlay[i]), b = area(overlay[j]);
     const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
     const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
     if (ox > 0.5 && oy > 0.5) overlaps.push(named(overlay[i]) + ' X ' + named(overlay[j]));
@@ -187,6 +192,7 @@ MEASURE = r"""
   const tempText = visibleSpans(temp)[0] || temp;
   return {
     actions: actions.map(n => ({name: named(n), ...box(n)})),
+    bar: shown(document.getElementById('app-bar')) ? box(document.getElementById('app-bar')) : null,
     card: {...box(card), radius: getComputedStyle(card).borderTopLeftRadius,
            overflow: getComputedStyle(card).overflow},
     status: {...box(status), text: visibleText(status)},
@@ -313,11 +319,18 @@ class MobileLayoutBrowserTest(unittest.TestCase):
                         self.assertEqual(sizes, {(44, 44)}, f"top buttons differ in size: {m['actions']}")
                         mids = [a["mid"] for a in m["actions"]]
                         self.assertLess(max(mids) - min(mids), 6, f"buttons are not one row: {m}")
-                        # The buttons sit under the picture card; the status
-                        # pill and the temperature sit on it.
+                        # The buttons sit under the picture card on a portrait
+                        # phone and in the header bar on a landscape one; the
+                        # status pill and the temperature sit on the card.
                         card = m["card"]
                         for action in m["actions"]:
-                            self.assertGreaterEqual(action["y"], card["bottom"], f"{action['name']} is not under the card")
+                            if width > height:
+                                self.assertTrue(m["bar"] and m["bar"]["y"] <= action["y"]
+                                                and action["bottom"] <= m["bar"]["bottom"],
+                                                f"{action['name']} is not in the header bar: {m}")
+                                self.assertLessEqual(action["bottom"], card["y"], action)
+                            else:
+                                self.assertGreaterEqual(action["y"], card["bottom"], f"{action['name']} is not under the card")
                         for name in ("status", "temp"):
                             part = m[name]
                             self.assertTrue(card["x"] <= part["x"] and part["right"] <= card["right"]

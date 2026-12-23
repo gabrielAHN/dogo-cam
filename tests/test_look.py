@@ -62,6 +62,17 @@ OLD_LOOK = ["ffd650", "fcbe28", "fff0b4", "b8900e", "8a6a10", "3a2e0c", "ffd24a"
 # Colour emoji that read yellow or orange, or stand in for an icon we draw ourselves.
 YELLOW_EMOJI = ["☀", "🌙", "⏳", "🟡", "🐶", "🏠", "🔄", "🌡", "💧", "⭐", "💡", "🔆", "🟠", "🟨"]
 
+# The old page's picture box (#video-feed, measured on origin/main ecedfc8 at
+# these window sizes): the picture filled the whole window, so w x h = window.
+# size -> (old w, old h, least share of old h, least share of old w, bar max, pad max, wide layout)
+OLD_PICTURE = {
+    (1440, 900): (1440, 900, 0.88, None, 60, 16, True),
+    (1024, 768): (1024, 768, 0.88, None, 60, 16, True),
+    (852, 393): (852, 393, 0.82, None, 48, 8, True),
+    (390, 844): (390, 844, None, 0.95, None, 8, False),
+}
+BUTTONS = ["Home", "Logout", "Camera settings", "Toggle fullscreen"]
+
 HEX = re.compile(r"(?<![\w&#-])#([0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})(?![\w-])")
 RGB = re.compile(r"rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)")
 
@@ -377,6 +388,141 @@ class LookBrowserTest(unittest.TestCase):
                         self.assertTrue(m["fits"])
                     finally:
                         context.close()
+
+    def _open_title(self, scheme, width, height, title):
+        context = self.browser.new_context(viewport={"width": width, "height": height},
+                                           color_scheme=scheme, has_touch=width < 900 and height < 900)
+        context.route("**/*", lambda route: route.abort()
+                      if not route.request.url.startswith(self.base) else route.continue_())
+        if not title:
+            context.add_init_script("localStorage.setItem('dogcam.showTitle', '0')")
+        page = context.new_page()
+        page.goto(self.base + "/", wait_until="load")
+        page.evaluate(SIMULATE_POLLS)
+        return context, page
+
+    def test_picture_is_not_smaller_than_the_old_page_allows(self):
+        for (width, height), (old_w, old_h, min_h, min_w, bar_max, pad_max, wide) in OLD_PICTURE.items():
+            for title in (True, False):
+                with self.subTest(size=f"{width}x{height}", title=title):
+                    context, page = self._open_title("light", width, height, title)
+                    try:
+                        m = page.evaluate("""() => { const b = (id) => { const n = document.getElementById(id), r = n.getBoundingClientRect();
+                              return {x: r.left, y: r.top, w: r.width, h: r.height, right: r.right, bottom: r.bottom,
+                                      shown: getComputedStyle(n).display !== 'none' && r.height > 0}; };
+                            return {feed: b('video-feed'), card: b('video-container'), bar: b('app-bar'),
+                                    scrollH: document.documentElement.scrollHeight, scrollW: document.documentElement.scrollWidth}; }""")
+                        feed, card, bar = m["feed"], m["card"], m["bar"]
+                        # The picture fills its card, and the page does not scroll.
+                        for a, b in ((feed["x"], card["x"]), (feed["w"], card["w"]), (feed["h"], card["h"])):
+                            self.assertAlmostEqual(a, b, delta=1)
+                        self.assertLessEqual(m["scrollH"], height, m)
+                        self.assertLessEqual(m["scrollW"], width, m)
+                        if min_h:
+                            self.assertGreaterEqual(feed["h"], min_h * old_h, f"picture {feed['w']:.0f}x{feed['h']:.0f} vs old {old_w}x{old_h}")
+                        if min_w:
+                            self.assertGreaterEqual(feed["w"], min_w * old_w, f"picture {feed['w']:.0f}x{feed['h']:.0f} vs old {old_w}x{old_h}")
+                        # Never wider than the old picture either, and still 4:3.
+                        self.assertLessEqual(feed["w"], old_w + 1)
+                        self.assertAlmostEqual(feed["w"] / feed["h"], 4 / 3, delta=0.02 if wide else 0.6)
+                        if wide:
+                            # The header bar stays (it carries the buttons), with or without the title.
+                            self.assertTrue(bar["shown"], bar)
+                            self.assertLessEqual(bar["h"], bar_max, bar)
+                            self.assertLessEqual(card["y"] - bar["bottom"], pad_max + 0.5, "gap above the card")
+                            self.assertLessEqual(height - card["bottom"], pad_max + 0.5, "gap below the card")
+                            self.assertLessEqual(card["x"], pad_max + (width - card["w"]) / 2 + 0.5)
+                        else:
+                            self.assertLessEqual(card["x"], pad_max + 0.5, "side padding")
+                            self.assertLessEqual(width - card["right"], pad_max + 0.5, "side padding")
+                            if title:
+                                self.assertTrue(bar["shown"], bar)
+                                self.assertLessEqual(card["y"] - bar["bottom"], pad_max + 0.5)
+                            else:
+                                # No header at all: the picture moves up to the page padding.
+                                self.assertFalse(bar["shown"], bar)
+                                self.assertLessEqual(card["y"], pad_max + 0.5)
+                    finally:
+                        context.close()
+
+    def test_four_buttons_are_real_buttons_in_the_same_order_with_title_on_and_off(self):
+        for scheme in ("light", "dark"):
+            for (width, height), spec in OLD_PICTURE.items():
+                wide = spec[6]
+                for title in (True, False):
+                    with self.subTest(scheme=scheme, size=f"{width}x{height}", title=title):
+                        context, page = self._open_title(scheme, width, height, title)
+                        try:
+                            m = page.evaluate("""() => {
+                              const label = (n) => (n.getAttribute('aria-label') || n.textContent).trim();
+                              const all = [...document.querySelectorAll('#top-actions > a, #top-actions > button')];
+                              const bar = document.getElementById('app-bar').getBoundingClientRect();
+                              const card = document.getElementById('video-container').getBoundingClientRect();
+                              const items = all.map(n => { const r = n.getBoundingClientRect(), cs = getComputedStyle(n);
+                                const mid = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+                                return {name: label(n), x: r.left, y: r.top, w: r.width, h: r.height, right: r.right, bottom: r.bottom,
+                                        opacity: cs.opacity, visibility: cs.visibility, display: cs.display,
+                                        onTop: !!mid && (mid === n || n.contains(mid)),
+                                        bg: cs.backgroundColor, border: cs.borderTopColor, borderW: cs.borderTopWidth, radius: cs.borderTopLeftRadius}; });
+                              const h1 = document.getElementById('stream-title');
+                              const t = h1.getBoundingClientRect(), tcs = getComputedStyle(h1);
+                              return {items, bar: {top: bar.top, bottom: bar.bottom, h: bar.height}, card: {top: card.top, bottom: card.bottom},
+                                      title: tcs.display === 'none' ? null : {right: t.left + t.width - parseFloat(tcs.paddingRight), h: t.height},
+                                      ids: ['settings-btn', 'fullscreen-btn'].map(id => document.querySelectorAll('#' + id).length),
+                                      count: document.querySelectorAll('#top-actions').length,
+                                      barBg: getComputedStyle(document.getElementById('app-bar')).backgroundColor,
+                                      paper: getComputedStyle(document.body).backgroundColor};
+                            }""")
+                            self.assertEqual([i["name"] for i in m["items"]], BUTTONS)
+                            self.assertEqual((m["ids"], m["count"]), ([1, 1], 1), "one set of buttons in the DOM")
+                            for i in m["items"]:
+                                self.assertGreaterEqual(i["w"], 43.5, i)
+                                self.assertGreaterEqual(i["h"], 43.5, i)
+                                self.assertEqual((i["opacity"], i["visibility"]), ("1", "visible"), i)
+                                self.assertTrue(i["onTop"], f"{i['name']} is covered by something else")
+                                self.assertTrue(0 <= i["x"] and i["right"] <= width and 0 <= i["y"] and i["bottom"] <= height, i)
+                                self.assertEqual(i["radius"], "12px")
+                            # One row, left to right in DOM order, not touching each other.
+                            for a, b in zip(m["items"], m["items"][1:]):
+                                self.assertLessEqual(a["right"], b["x"] + 0.5)
+                                self.assertAlmostEqual(a["y"] + a["h"] / 2, b["y"] + b["h"] / 2, delta=2)
+                            tokens = TOKENS[scheme]
+                            if wide:
+                                bar = m["bar"]
+                                for i in m["items"]:
+                                    self.assertTrue(bar["top"] <= i["y"] and i["bottom"] <= bar["bottom"], f"{i['name']} is not in the header bar")
+                                    # --surface-2 on the header's --surface.
+                                    self.assertEqual(_hex(i["bg"]), tokens["--surface-2"])
+                                self.assertEqual(_hex(m["barBg"]), tokens["--surface"])
+                                if m["title"]:
+                                    self.assertLessEqual(m["title"]["right"], m["items"][0]["x"] + 0.5, "title runs under the buttons")
+                            else:
+                                for i in m["items"]:
+                                    self.assertGreaterEqual(i["y"], m["card"]["bottom"], f"{i['name']} is not under the card")
+                                    # --surface with a 1px --line border, so they read as buttons on --paper.
+                                    self.assertEqual(_hex(i["bg"]), tokens["--surface"])
+                                    self.assertEqual((i["borderW"], _hex(i["border"])), ("1px", tokens["--line"]))
+                                self.assertEqual(_hex(m["paper"]), tokens["--paper"])
+                            # Same keyboard order whatever the layout and the title.
+                            order = []
+                            for _ in range(4):
+                                page.keyboard.press("Tab")
+                                order.append(page.evaluate("(() => { const n = document.activeElement;"
+                                                           " return (n.getAttribute('aria-label') || n.textContent).trim(); })()"))
+                            self.assertEqual(order, BUTTONS)
+                        finally:
+                            context.close()
+
+    def test_dialog_title_has_no_stray_icon(self):
+        self.assertNotIn("⚙ Camera Controls", TEMPLATES["index"])
+        context, page = self._open("/", "light")
+        try:
+            page.click("#settings-btn")
+            page.wait_for_selector("#servo-controls-modal.active")
+            self.assertEqual(page.evaluate("document.getElementById('servo-controls-title').textContent.trim()"),
+                             "Camera Controls")
+        finally:
+            context.close()
 
     def test_focus_ring_buttons_and_chosen_piece(self):
         for scheme in ("light", "dark"):
