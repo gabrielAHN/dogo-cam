@@ -709,6 +709,53 @@
             display: none;
         }
 
+        /* The title stays, centred under the button row so it never meets the status or
+           a button. A phone's own fullscreen shows the picture alone, as before. */
+        html:not(.title-hidden) body.is-fullscreen:not(.mobile-fullscreen) #app-bar {
+            position: fixed;
+            z-index: 11;
+            top: calc(max(10px, env(safe-area-inset-top)) + 52px);
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: center;
+            width: auto;
+            padding: 0;
+            background: none;
+            border: 0;
+            pointer-events: none;
+        }
+
+        body.is-fullscreen #stream-title {
+            max-width: calc(100% - 24px);
+            height: 32px;
+            padding: 0 14px;
+            background-color: var(--scrim);
+            color: #fff;
+            border-radius: 999px;
+            font-size: 16px;
+            line-height: 32px;
+        }
+
+        /* Wide enough for the status, the title and the buttons in one row: a desktop
+           window, or a landscape phone with its short status and icon buttons. */
+        @media (min-width: 1100px), (min-width: 640px) and (max-height: 479px),
+               (min-width: 640px) and (max-height: 500px) and (pointer: coarse) {
+            html:not(.title-hidden) body.is-fullscreen:not(.mobile-fullscreen) #app-bar {
+                top: calc(max(10px, env(safe-area-inset-top)) + 6px);
+            }
+
+            body.is-fullscreen #stream-title {
+                max-width: 200px;
+            }
+        }
+
+        @media (min-width: 1100px) {
+            body.is-fullscreen #stream-title {
+                max-width: 340px;
+            }
+        }
+
         body.is-fullscreen #video-container {
             position: fixed;
             top: 0;

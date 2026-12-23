@@ -464,6 +464,48 @@ class LookBrowserTest(unittest.TestCase):
                 finally:
                     context.close()
 
+    def test_fullscreen_keeps_the_title_clear_of_the_other_pieces(self):
+        # The old page showed the title in fullscreen (not in the phone's own fullscreen, and not when it is
+        # switched off). It must still be there, inside the window, and touch neither the status, a button nor
+        # the temperature.
+        sizes = list(OLD_PICTURE) + [(640, 360), (900, 450), (900, 600), (1100, 700), (1280, 480)]
+        read = """() => { const b = (n) => { if (!n || !n.getClientRects().length) return null; const r = n.getBoundingClientRect();
+                const cs = getComputedStyle(n); if (cs.visibility === 'hidden' || !r.width) return null;
+                return {x: r.left, y: r.top, right: r.right, bottom: r.bottom, w: r.width, bg: cs.backgroundColor, color: cs.color}; };
+            const h1 = document.getElementById('stream-title');
+            const mid = h1.getBoundingClientRect();
+            const under = document.elementFromPoint(mid.left + mid.width / 2, mid.top + mid.height / 2);
+            return {fs: !!document.fullscreenElement, cut: h1.scrollWidth > h1.clientWidth, dragsThrough: !under || !h1.contains(under),
+                    title: b(h1), others: [...document.querySelectorAll('#stream-status, #temp, #top-actions > *')].map(b).filter(Boolean)}; }"""
+        for width, height in sizes:
+            for how, title in (("button", True), ("button", False), ("phone", True)):
+                with self.subTest(size=f"{width}x{height}", how=how, title=title):
+                    context, page = self._open_title("light", width, height, title)
+                    try:
+                        if how == "button":
+                            page.click("#fullscreen-btn")
+                            page.wait_for_function("document.body.classList.contains('is-fullscreen')")
+                        else:
+                            page.evaluate("enterMobileFullscreen()")
+                        m = page.evaluate(read)
+                        self.assertEqual(m["fs"], how == "button", "which fullscreen this is")
+                        if how == "phone" or not title:
+                            self.assertIsNone(m["title"], "the title is not shown here")
+                            continue
+                        t = m["title"]
+                        self.assertIsNotNone(t, "the title is missing in fullscreen")
+                        self.assertFalse(m["cut"], "a normal title shows in full")
+                        self.assertTrue(m["dragsThrough"], "a drag on the title still moves the camera")
+                        self.assertTrue(0 <= t["x"] and t["right"] <= width and 0 <= t["y"] and t["bottom"] <= height, t)
+                        self.assertAlmostEqual((t["x"] + t["right"]) / 2, width / 2, delta=1)
+                        self.assertEqual((_rgb(t["bg"]), _hex(t["color"])), (SCRIM, "#ffffff"))
+                        self.assertGreaterEqual(len(m["others"]), 5)
+                        for o in m["others"]:
+                            self.assertTrue(o["right"] <= t["x"] or o["x"] >= t["right"] or o["bottom"] <= t["y"] or o["y"] >= t["bottom"],
+                                            f"the title {t} runs into {o}")
+                    finally:
+                        context.close()
+
     def test_four_buttons_are_real_buttons_in_the_same_order_with_title_on_and_off(self):
         for scheme in ("light", "dark"):
             for (width, height) in OLD_PICTURE:
