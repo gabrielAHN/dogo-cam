@@ -45,7 +45,7 @@ TOKENS = {
     "dark": {
         "--paper": "#0a0c0f", "--surface": "#16191f", "--surface-2": "#1f242c", "--ink": "#f1f3f6",
         "--muted": "#a9adb3", "--line": "#363d48", "--accent": "#4c9aff", "--accent-fill": "#0a60d0",
-        "--off": "#ff8a84", "--off-soft": "#321719",
+        "--off": "#ff8593", "--off-soft": "#321719",
     },
 }
 # Tokens each page must carry (the login page has no hairlines or overlays).
